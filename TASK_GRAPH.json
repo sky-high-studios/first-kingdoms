@@ -72,6 +72,13 @@
       "artifacts": ["scripts/core/Main.gd", "tools/smoke_test.gd"]
     },
     {
+      "id": "rts.production_queues",
+      "title": "Add sequential production queues, queue progress, and queue cancel/refund",
+      "phase": "systems",
+      "status": "done",
+      "artifacts": ["scripts/core/Main.gd", "tools/smoke_test.gd"]
+    },
+    {
       "id": "rts.age_up",
       "title": "Add Camp to Village age advancement",
       "phase": "progression",

@@ -57,6 +57,7 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - `N`: place Market after Village age.
 - `T`: train spearman from selected barracks.
 - `T`: train archer/horseman from selected Archery Range/Stable.
+- `X`: cancel the latest queued unit from selected production building.
 - `G`: advance from Camp to Village age at selected Town Center.
 - `I`: select idle villager.
 - `WASD`: pan camera.
@@ -82,6 +83,7 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Town Center advances from Camp to Village age.
 - Village age unlocks Archery Range, Stable, Market, Archer, and Horseman.
 - Town Center trains villagers.
+- Production buildings train one unit at a time, show queue progress, and refund cancelled queued units.
 - Lumber camps, mining camps, mills, and farms can be placed.
 - Barracks train spearmen.
 - Spearmen attack enemy units/buildings.

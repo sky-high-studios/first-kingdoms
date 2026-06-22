@@ -36,6 +36,18 @@ func _init() -> void:
 	main._set_building_rally(int(tc.id), sheep.pos)
 	assert(str(tc.rally_kind) == "resource")
 	assert(int(tc.rally_id) == int(sheep.id))
+	main.selected_building = int(tc.id)
+	var units_before_queue: int = main.units.size()
+	main._train_from_selected("villager")
+	main._train_from_selected("villager")
+	assert(main._training_queue_for_building(int(tc.id)).size() == 2)
+	main._update_training(2.6)
+	assert(main.units.size() == units_before_queue + 1)
+	assert(main._training_queue_for_building(int(tc.id)).size() == 1)
+	var food_before_cancel: int = int(main.resources.player.food)
+	main._cancel_training_from_selected()
+	assert(main._training_queue_for_building(int(tc.id)).is_empty())
+	assert(int(main.resources.player.food) > food_before_cancel)
 	main.selected_units.clear()
 	for unit in main.units:
 		if unit.owner == "player":

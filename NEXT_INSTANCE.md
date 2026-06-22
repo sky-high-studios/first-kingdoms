@@ -70,6 +70,7 @@ powershell -ExecutionPolicy Bypass -File C:\Sky-Code\games\first-kingdoms\tools\
 - Double-click same-type selection and `I` idle-villager selection.
 - `E` attack-move with visible target acquisition.
 - Villager and spearman training.
+- Sequential per-building production queues with progress display and cancel/refund.
 - Rally points from selected production buildings.
 - Town Center rally to resources; new villagers auto-gather from resource rally.
 - Hover readouts for units, buildings, resources, HP, tasks, and remaining resource amount.
@@ -96,6 +97,7 @@ Start with scene and script boundaries while preserving the current verified beh
 - Preserve the rally rule: Town Center can rally to resources, and newly trained villagers should start gathering.
 - Preserve attack-move: player units acquire only visible enemies while moving.
 - Preserve cancellation: only unfinished player foundations can be cancelled/refunded.
+- Preserve production queues: one active unit trains per building; queued units count against population and can be cancelled.
 - Preserve the progression rule: Archery Range, Stable, Market, Archer, and Horseman are Village-age content.
 - Keep runtime AI disabled; the steward and rival are deterministic authored logic.
 - Extract units, buildings, economy, combat, and UI one at a time.

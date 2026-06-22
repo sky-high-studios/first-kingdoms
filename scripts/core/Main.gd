@@ -132,6 +132,8 @@ func _handle_key(event: InputEventKey) -> void:
 			_select_idle_villager()
 		KEY_DELETE, KEY_BACKSPACE:
 			_cancel_selected_foundation()
+		KEY_X:
+			_cancel_training_from_selected()
 
 
 func _draw() -> void:
@@ -618,8 +620,28 @@ func _train_from_selected(unit_type: String) -> void:
 	if not _spend(PLAYER, unit_defs[unit_type].get("cost", {})):
 		notice = "Need resources for %s." % _display_unit(unit_type)
 		return
-	train_queue.append({"owner": PLAYER, "type": unit_type, "building_id": selected_building, "time": _train_time(unit_type)})
-	notice = "Training %s." % _display_unit(unit_type)
+	train_queue.append({
+		"owner": PLAYER,
+		"type": unit_type,
+		"building_id": selected_building,
+		"time": _train_time(unit_type),
+		"total_time": _train_time(unit_type)
+	})
+	notice = "Queued %s." % _display_unit(unit_type)
+
+
+func _cancel_training_from_selected() -> void:
+	if selected_building == -1:
+		notice = "Select a production building first."
+		return
+	for i in range(train_queue.size() - 1, -1, -1):
+		var item: Dictionary = train_queue[i]
+		if int(item.building_id) == selected_building and item.owner == PLAYER:
+			_refund(PLAYER, unit_defs[str(item.type)].get("cost", {}), 1.0)
+			train_queue.remove_at(i)
+			notice = "Cancelled %s training." % _display_unit(str(item.type))
+			return
+	notice = "No queued unit to cancel."
 
 
 func _train_default_from_selected() -> void:
@@ -799,8 +821,12 @@ func _move_toward(unit: Dictionary, target: Vector2, delta: float) -> void:
 
 
 func _update_training(delta: float) -> void:
+	var active_buildings: Dictionary = {}
 	for item in train_queue:
-		item.time = float(item.time) - delta
+		var building_id := int(item.building_id)
+		if not active_buildings.has(building_id):
+			item.time = float(item.time) - delta
+			active_buildings[building_id] = true
 	for item in train_queue.duplicate():
 		if float(item.time) > 0:
 			continue
@@ -1305,6 +1331,11 @@ func _spend(owner: String, cost: Dictionary) -> bool:
 	return true
 
 
+func _refund(owner: String, cost: Dictionary, ratio: float) -> void:
+	for resource in cost.keys():
+		resources[owner][resource] = int(resources[owner].get(resource, 0)) + int(round(float(cost[resource]) * ratio))
+
+
 func _population_used(owner: String) -> int:
 	var pop := 0
 	for unit in units:
@@ -1314,6 +1345,14 @@ func _population_used(owner: String) -> int:
 		if item.owner == owner:
 			pop += int(unit_defs[item.type].get("population", 1))
 	return pop
+
+
+func _training_queue_for_building(building_id: int) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for item in train_queue:
+		if int(item.building_id) == building_id:
+			found.append(item)
+	return found
 
 
 func _population_cap(owner: String) -> int:
@@ -1540,6 +1579,12 @@ func _draw_selection_panel() -> void:
 				lines.append("T: train %s" % _display_unit(str(trains[0])))
 			if building.type == "town_center" and current_age == "camp":
 				lines.append("G: advance Village")
+			var queue := _training_queue_for_building(int(building.id))
+			if not queue.is_empty():
+				var active: Dictionary = queue[0]
+				var total := maxf(0.1, float(active.get("total_time", active.get("time", 1.0))))
+				var progress := int(round(100.0 * (1.0 - clampf(float(active.time) / total, 0.0, 1.0))))
+				lines.append("Queue %d: %s %d%%" % [queue.size(), _display_unit(str(active.type)), progress])
 	elif not selected_units.is_empty():
 		title = "%d unit(s)" % selected_units.size()
 		var workers := 0
@@ -1556,9 +1601,6 @@ func _draw_selection_panel() -> void:
 		if workers > 0:
 			lines.append("Build: H B L M F R")
 			lines.append("Right-click resources to gather")
-	for item in train_queue:
-		if selected_building != -1 and int(item.building_id) == selected_building:
-			lines.append("Queue: %s %.1fs" % [_display_unit(item.type), float(item.time)])
 	draw_string(font, Vector2(x + 12, 112), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.98, 0.94, 0.82))
 	var y: float = 139
 	for line in lines.slice(0, 5):
@@ -1597,6 +1639,8 @@ func _draw_command_bar() -> void:
 				commands.append("T %s" % _display_unit(str(trains[0])))
 			if building.type == "town_center" and current_age == "camp":
 				commands.append("G Village Age")
+			if not _training_queue_for_building(int(building.id)).is_empty():
+				commands.append("X Cancel Queue")
 	elif not selected_units.is_empty():
 		commands.append("Right-click Move/Gather/Attack")
 		commands.append("E Attack-Move")
