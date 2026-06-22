@@ -19,6 +19,26 @@
     "attack_range": 22,
     "role": "infantry"
   },
+  "archer": {
+    "display_name": "Archer",
+    "cost": { "food": 35, "wood": 45 },
+    "population": 1,
+    "hp": 48,
+    "speed": 78,
+    "damage": 7,
+    "attack_range": 135,
+    "role": "ranged"
+  },
+  "horseman": {
+    "display_name": "Horseman",
+    "cost": { "food": 80, "gold": 25 },
+    "population": 1,
+    "hp": 110,
+    "speed": 125,
+    "damage": 10,
+    "attack_range": 24,
+    "role": "cavalry"
+  },
   "scout": {
     "display_name": "Scout",
     "cost": { "food": 70 },

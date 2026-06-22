@@ -65,12 +65,16 @@ powershell -ExecutionPolicy Bypass -File C:\Sky-Code\games\first-kingdoms\tools\
 - Villagers, scout, spearmen.
 - Town Center, house, barracks, lumber camp, mining camp, mill, farm.
 - Wood, food, stone, gold.
-- Selection, drag select, right-click move/gather/attack.
+- AoE-style opening with Town Center, 3 villagers, scout, sheep, berries, wood, stone, and gold.
+- Selection, shift selection, drag select, right-click move/gather/attack/build/repair.
 - Double-click same-type selection and `I` idle-villager selection.
 - Villager and spearman training.
 - Rally points from selected production buildings.
 - Building foundations, villager construction, repair, and completion-gated population/drop-off/training.
+- Camp to Village age-up from Town Center.
+- Village age unlocks Archery Range, Stable, Market, Archer, and Horseman.
 - Fog of war, exploration memory, and minimap camera jumps.
+- AoE-style resource bar, command panel, minimap panel, terrain paths, and distinct resource/unit silhouettes.
 - Authored adaptive enemy pressure.
 - State-aware steward hints in the HUD.
 - Deterministic post-match recap.
@@ -85,6 +89,7 @@ Start with scene and script boundaries while preserving the current verified beh
 - `scripts/core/Main.gd` is the current working source of truth.
 - Preserve the finished-building rule: incomplete buildings do not add population, train, or receive resources.
 - Preserve the visibility rule: enemies are only commandable when visible; explored enemy buildings can remain as memory.
+- Preserve the progression rule: Archery Range, Stable, Market, Archer, and Horseman are Village-age content.
 - Keep runtime AI disabled; the steward and rival are deterministic authored logic.
 - Extract units, buildings, economy, combat, and UI one at a time.
 - Run `tools\verify.ps1` after every extraction.

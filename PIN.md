@@ -36,6 +36,7 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 ## First Slice Controls
 
 - Left click: select unit or building.
+- Shift + left click or drag: add/remove units from selection.
 - Drag left mouse: box-select units.
 - Double left click: select visible units of the same type.
 - Right click: move, gather, or attack.
@@ -48,7 +49,12 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - `M`: place mining camp.
 - `F`: place mill.
 - `R`: place farm.
+- `C`: place Archery Range after Village age.
+- `Y`: place Stable after Village age.
+- `N`: place Market after Village age.
 - `T`: train spearman from selected barracks.
+- `T`: train archer/horseman from selected Archery Range/Stable.
+- `G`: advance from Camp to Village age at selected Town Center.
 - `I`: select idle villager.
 - `WASD`: pan camera.
 - Mouse wheel: zoom.
@@ -58,6 +64,7 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 
 - Godot project opens locally.
 - Terrain, resources, player base, and enemy base render.
+- Start resembles a classic grounded RTS opening: Town Center, 3 villagers, scout, sheep, berries, and nearby wood/stone/gold.
 - Villagers gather wood, food, stone, and gold.
 - Resources return to valid drop-off buildings.
 - Villagers place foundations, construct buildings, and repair damaged buildings.
@@ -65,6 +72,8 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Fog of war hides unknown map space and blocks commands against unseen enemies.
 - Minimap shows explored land, visible land, resources, units, buildings, and current camera.
 - Production buildings support rally points.
+- Town Center advances from Camp to Village age.
+- Village age unlocks Archery Range, Stable, Market, Archer, and Horseman.
 - Town Center trains villagers.
 - Lumber camps, mining camps, mills, and farms can be placed.
 - Barracks train spearmen.

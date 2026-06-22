@@ -29,6 +29,39 @@
     "trains": ["spearman"],
     "dropoff": []
   },
+  "archery_range": {
+    "display_name": "Archery Range",
+    "cost": { "wood": 150 },
+    "hp": 360,
+    "build_time": 14.0,
+    "size": { "x": 68, "y": 52 },
+    "population_cap": 0,
+    "required_age": "village",
+    "trains": ["archer"],
+    "dropoff": []
+  },
+  "stable": {
+    "display_name": "Stable",
+    "cost": { "wood": 175 },
+    "hp": 390,
+    "build_time": 15.0,
+    "size": { "x": 74, "y": 56 },
+    "population_cap": 0,
+    "required_age": "village",
+    "trains": ["horseman"],
+    "dropoff": []
+  },
+  "market": {
+    "display_name": "Market",
+    "cost": { "wood": 175 },
+    "hp": 420,
+    "build_time": 16.0,
+    "size": { "x": 82, "y": 58 },
+    "population_cap": 0,
+    "required_age": "village",
+    "trains": [],
+    "dropoff": ["wood", "food", "stone", "gold"]
+  },
   "lumber_camp": {
     "display_name": "Lumber Camp",
     "cost": { "wood": 100 },

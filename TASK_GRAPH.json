@@ -61,8 +61,15 @@
       "id": "rts.age_up",
       "title": "Add Camp to Village age advancement",
       "phase": "progression",
-      "status": "pending",
-      "artifacts": ["data/ages.json", "scripts/economy"]
+      "status": "done",
+      "artifacts": ["data/buildings.json", "data/units.json", "scripts/core/Main.gd", "tools/smoke_test.gd"]
+    },
+    {
+      "id": "rts.readable_aoe_ui",
+      "title": "Improve AoE-style HUD, command bar, terrain readability, and unit/resource silhouettes",
+      "phase": "presentation",
+      "status": "done",
+      "artifacts": ["scripts/core/Main.gd", "captures/first-kingdoms-slice.png"]
     },
     {
       "id": "ai.steward_hints",

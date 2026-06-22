@@ -6,12 +6,13 @@ const SELECT_COLOR := Color(1.0, 0.92, 0.35, 1.0)
 const PLAYER := "player"
 const ENEMY := "enemy"
 const FOG_CELL := 80
-const MINIMAP_SIZE := Vector2(210, 138)
+const MINIMAP_SIZE := Vector2(210, 104)
 
 var units: Array[Dictionary] = []
 var buildings: Array[Dictionary] = []
 var resource_nodes: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
+var command_markers: Array[Dictionary] = []
 var explored_cells: Dictionary = {}
 var visible_cells: Dictionary = {}
 var selected_units: Array[int] = []
@@ -28,12 +29,14 @@ var drag_current := Vector2.ZERO
 var dragging := false
 var next_id := 1
 var build_mode := ""
-var notice := "Select villagers. Right-click trees, berries, stone, or gold to gather."
+var notice := "Opening: gather sheep or berries, build houses, scout, then add camps."
 var game_over := false
 var enemy_timer := 0.0
 var match_time := 0.0
+var current_age := "camp"
+var age_up_timer := -1.0
 var steward_timer := 2.0
-var steward_hint := "Steward: gather wood, food, stone, and gold before the first raid."
+var steward_hint := "Steward: open with sheep or berries, keep villagers working, and scout the map."
 var last_enemy_tactic := "opening"
 var post_match_recap := ""
 var train_queue: Array[Dictionary] = []
@@ -70,9 +73,11 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	_update_units(delta)
 	_update_training(delta)
+	_update_age_up(delta)
 	_update_enemy_ai(delta)
 	_update_steward(delta)
 	_update_visibility()
+	_update_command_markers(delta)
 	_check_game_over()
 	queue_redraw()
 
@@ -87,7 +92,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("build_barracks"):
 		_start_build_mode("barracks")
 	if event.is_action_pressed("train_spearman"):
-		_train_from_selected("spearman")
+		_train_default_from_selected()
 	if event.is_action_pressed("capture_screenshot"):
 		get_viewport().get_texture().get_image().save_png("res://captures/first-kingdoms-slice.png")
 		notice = "Captured first-kingdoms-slice.png"
@@ -110,6 +115,14 @@ func _handle_key(event: InputEventKey) -> void:
 			_start_build_mode("mill")
 		KEY_R:
 			_start_build_mode("farm")
+		KEY_C:
+			_start_build_mode("archery_range")
+		KEY_Y:
+			_start_build_mode("stable")
+		KEY_N:
+			_start_build_mode("market")
+		KEY_G:
+			_start_age_up()
 		KEY_I:
 			_select_idle_villager()
 
@@ -139,25 +152,25 @@ func _load_json(path: String) -> Dictionary:
 
 func _seed_map() -> void:
 	_add_building(PLAYER, "town_center", Vector2(420, 840), true)
-	_add_building(PLAYER, "house", Vector2(310, 730), true)
-	_add_building(PLAYER, "lumber_camp", Vector2(505, 620), true)
 	_add_building(ENEMY, "town_center", Vector2(2030, 830), true)
 	_add_building(ENEMY, "barracks", Vector2(1900, 720), true)
 	_add_building(ENEMY, "house", Vector2(2125, 735), true)
-	for offset in [Vector2(-42, -24), Vector2(18, -42), Vector2(-12, 36), Vector2(52, 26)]:
+	for offset in [Vector2(-42, -24), Vector2(18, -42), Vector2(-12, 36)]:
 		_add_unit(PLAYER, "villager", Vector2(420, 840) + offset)
 	_add_unit(PLAYER, "scout", Vector2(520, 760))
 	for offset in [Vector2(-64, -30), Vector2(12, -42), Vector2(58, 24)]:
 		_add_unit(ENEMY, "villager", Vector2(2030, 830) + offset)
 	for offset in [Vector2(-95, 80), Vector2(-58, 112)]:
 		_add_unit(ENEMY, "spearman", Vector2(2030, 830) + offset)
+	_seed_food_animals(Vector2(500, 900), "sheep", 4)
+	_seed_food_animals(Vector2(340, 990), "berries", 6)
 	_seed_resource_cluster("wood", Vector2(210, 520), 12)
 	_seed_resource_cluster("wood", Vector2(650, 555), 10)
-	_seed_resource_cluster("food", Vector2(295, 1040), 8)
 	_seed_resource_cluster("stone", Vector2(765, 930), 6)
 	_seed_resource_cluster("gold", Vector2(850, 710), 5)
+	_seed_food_animals(Vector2(2120, 960), "sheep", 4)
+	_seed_food_animals(Vector2(2200, 1080), "berries", 5)
 	_seed_resource_cluster("wood", Vector2(1850, 1050), 12)
-	_seed_resource_cluster("food", Vector2(2130, 1040), 7)
 	_seed_resource_cluster("stone", Vector2(1810, 620), 5)
 	_seed_resource_cluster("gold", Vector2(2200, 600), 5)
 
@@ -172,6 +185,20 @@ func _seed_resource_cluster(kind: String, center: Vector2, count: int) -> void:
 			"pos": center + Vector2(cos(angle), sin(angle)) * radius,
 			"amount": 120 if kind == "wood" else 180,
 			"radius": 18 if kind == "wood" else 15
+		})
+
+
+func _seed_food_animals(center: Vector2, source: String, count: int) -> void:
+	for i in range(count):
+		var angle := TAU * float(i) / float(count)
+		var radius := 26.0 + float((i * 13) % 35)
+		resource_nodes.append({
+			"id": _next_id(),
+			"type": "food",
+			"source": source,
+			"pos": center + Vector2(cos(angle), sin(angle)) * radius,
+			"amount": 90 if source == "sheep" else 125,
+			"radius": 13 if source == "sheep" else 15
 		})
 
 
@@ -302,22 +329,33 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 
 
 func _finish_selection(world: Vector2) -> void:
-	selected_units.clear()
-	selected_building = -1
+	var additive := Input.is_key_pressed(KEY_SHIFT)
+	if not additive:
+		selected_units.clear()
+		selected_building = -1
 	if drag_start.distance_to(world) > 8.0:
 		var rect := Rect2(drag_start, world - drag_start).abs()
 		for unit in units:
 			if unit.owner == PLAYER and rect.has_point(unit.pos):
-				selected_units.append(unit.id)
+				if additive and selected_units.has(int(unit.id)):
+					selected_units.erase(int(unit.id))
+				else:
+					selected_units.append(int(unit.id))
 		notice = "%d unit(s) selected." % selected_units.size()
 		return
 	var unit_id := _unit_at(world, PLAYER)
 	if unit_id != -1:
-		selected_units.append(unit_id)
+		if additive and selected_units.has(unit_id):
+			selected_units.erase(unit_id)
+			notice = "Unit removed from selection."
+			return
+		if not selected_units.has(unit_id):
+			selected_units.append(unit_id)
 		notice = "%s selected." % _display_unit(_unit_by_id(unit_id).type)
 		return
-	selected_building = _building_at(world, PLAYER)
-	if selected_building != -1:
+	var building_id := _building_at(world, PLAYER)
+	if building_id != -1 and not additive:
+		selected_building = building_id
 		notice = "%s selected. Press T if it can train." % _display_building(_building_by_id(selected_building).type)
 	else:
 		notice = "Nothing selected."
@@ -327,11 +365,14 @@ func _issue_right_click(world: Vector2) -> void:
 	if selected_units.is_empty():
 		if selected_building != -1:
 			_set_building_rally(selected_building, world)
+			_add_command_marker(world, "rally")
 		return
 	var enemy_unit := _unit_at(world, ENEMY)
 	var enemy_building := _building_at(world, ENEMY)
 	var own_building := _building_at(world, PLAYER)
 	var resource_id := _resource_at(world)
+	var ordered_units := selected_units.duplicate()
+	var command_index := 0
 	for id in selected_units:
 		var unit := _unit_by_id(id)
 		if unit.is_empty():
@@ -350,10 +391,22 @@ func _issue_right_click(world: Vector2) -> void:
 			unit.attack_id = -1
 		else:
 			unit.task = "move"
-			unit.target = world
+			unit.target = _formation_pos(world, command_index, ordered_units.size())
 			unit.build_id = -1
 			unit.attack_id = -1
-	notice = "Command issued."
+			command_index += 1
+	if enemy_unit != -1 or enemy_building != -1:
+		_add_command_marker(world, "attack")
+		notice = "Attack command."
+	elif resource_id != -1:
+		_add_command_marker(world, "gather")
+		notice = "Gather command."
+	elif own_building != -1:
+		_add_command_marker(world, "build")
+		notice = "Build or repair command."
+	else:
+		_add_command_marker(world, "move")
+		notice = "Move command."
 
 
 func _set_building_rally(building_id: int, world: Vector2) -> void:
@@ -427,6 +480,9 @@ func _set_unit_construct(unit: Dictionary, building_id: int) -> void:
 
 
 func _start_build_mode(kind: String) -> void:
+	if not _can_build_in_current_age(kind):
+		notice = "%s unlocks in Village age." % _display_building(kind)
+		return
 	var has_builder := false
 	for id in selected_units:
 		var unit := _unit_by_id(id)
@@ -477,6 +533,48 @@ func _train_from_selected(unit_type: String) -> void:
 		return
 	train_queue.append({"owner": PLAYER, "type": unit_type, "building_id": selected_building, "time": _train_time(unit_type)})
 	notice = "Training %s." % _display_unit(unit_type)
+
+
+func _train_default_from_selected() -> void:
+	if selected_building == -1:
+		notice = "Select a production building first."
+		return
+	var building := _building_by_id(selected_building)
+	if building.is_empty():
+		return
+	var trains: Array = building_defs.get(building.type, {}).get("trains", [])
+	if trains.is_empty():
+		notice = "%s cannot train units." % _display_building(building.type)
+		return
+	_train_from_selected(str(trains[0]))
+
+
+func _start_age_up() -> void:
+	if current_age != "camp":
+		notice = "Village age already reached."
+		return
+	if age_up_timer > 0:
+		notice = "Village age research is underway."
+		return
+	var tc := _first_building(PLAYER, "town_center")
+	if tc.is_empty() or selected_building != int(tc.id):
+		notice = "Select the Town Center to advance to Village age."
+		return
+	if not _spend(PLAYER, {"food": 220, "gold": 60}):
+		notice = "Need 220 food and 60 gold to advance."
+		return
+	age_up_timer = 24.0
+	notice = "Advancing to Village age."
+
+
+func _update_age_up(delta: float) -> void:
+	if age_up_timer <= 0:
+		return
+	age_up_timer -= delta
+	if age_up_timer <= 0:
+		current_age = "village"
+		age_up_timer = -1.0
+		notice = "Village age reached. Archery Range, Stable, and Market unlocked."
 
 
 func _update_units(delta: float) -> void:
@@ -665,6 +763,8 @@ func _update_steward(delta: float) -> void:
 
 
 func _steward_hint() -> String:
+	if current_age == "camp" and age_up_timer < 0 and int(resources[PLAYER].food) >= 220 and int(resources[PLAYER].gold) >= 60:
+		return "Arising: the Town Center can advance to Village age when you are ready."
 	if _population_used(PLAYER) >= _population_cap(PLAYER):
 		return "Return: the missing house comes back as stopped production."
 	if _idle_villager_count(PLAYER) >= 2:
@@ -704,6 +804,28 @@ func _update_camera(delta: float) -> void:
 		camera_pos += input.normalized() * 520 * delta / zoom
 	camera_pos.x = clamp(camera_pos.x, 0, MAP_SIZE.x)
 	camera_pos.y = clamp(camera_pos.y, 0, MAP_SIZE.y)
+
+
+func _update_command_markers(delta: float) -> void:
+	for marker in command_markers.duplicate():
+		marker.life = float(marker.life) - delta * 1.45
+		if float(marker.life) <= 0.0:
+			command_markers.erase(marker)
+
+
+func _add_command_marker(pos: Vector2, kind: String) -> void:
+	command_markers.append({"pos": pos, "kind": kind, "life": 1.0})
+
+
+func _formation_pos(center: Vector2, index: int, total: int) -> Vector2:
+	if total <= 1:
+		return center
+	var columns := mini(4, maxi(2, int(ceil(sqrt(float(total))))))
+	var col := index % columns
+	var row := int(index / columns)
+	var spacing := 28.0
+	var width := float(columns - 1) * spacing
+	return center + Vector2(float(col) * spacing - width * 0.5, float(row) * spacing)
 
 
 func _update_visibility() -> void:
@@ -747,11 +869,16 @@ func _fog_key(pos: Vector2) -> String:
 
 
 func _draw_world() -> void:
-	draw_rect(_world_rect(Rect2(Vector2.ZERO, MAP_SIZE)), Color(0.36, 0.52, 0.31), true)
+	draw_rect(_world_rect(Rect2(Vector2.ZERO, MAP_SIZE)), Color(0.42, 0.58, 0.35), true)
+	for x in range(0, int(MAP_SIZE.x), 80):
+		for y in range(0, int(MAP_SIZE.y), 80):
+			var tint := Color(0.39, 0.54, 0.33, 0.18) if int((x + y) / 80) % 2 == 0 else Color(0.48, 0.62, 0.40, 0.12)
+			draw_rect(_world_rect(Rect2(Vector2(x, y), Vector2(80, 80))), tint, true)
 	for x in range(0, int(MAP_SIZE.x), 160):
-		draw_line(_world_to_screen(Vector2(x, 0)), _world_to_screen(Vector2(x, MAP_SIZE.y)), Color(0.31, 0.45, 0.28, 0.35), 1)
+		draw_line(_world_to_screen(Vector2(x, 0)), _world_to_screen(Vector2(x, MAP_SIZE.y)), Color(0.28, 0.42, 0.25, 0.28), 1)
 	for y in range(0, int(MAP_SIZE.y), 160):
-		draw_line(_world_to_screen(Vector2(0, y)), _world_to_screen(Vector2(MAP_SIZE.x, y)), Color(0.31, 0.45, 0.28, 0.35), 1)
+		draw_line(_world_to_screen(Vector2(0, y)), _world_to_screen(Vector2(MAP_SIZE.x, y)), Color(0.28, 0.42, 0.25, 0.28), 1)
+	_draw_terrain_details()
 	draw_rect(Rect2(Vector2.ZERO, get_viewport_rect().size), Color(0, 0, 0, 0.0), false)
 	if build_mode != "":
 		var mouse := _screen_to_world(get_viewport().get_mouse_position())
@@ -764,6 +891,20 @@ func _draw_world() -> void:
 		draw_rect(_world_rect(Rect2(mouse - size * 0.5, size)), outline, false, 2)
 
 
+func _draw_terrain_details() -> void:
+	for center in [Vector2(420, 840), Vector2(2030, 830)]:
+		draw_circle(_world_to_screen(center), 105 * zoom, Color(0.48, 0.38, 0.22, 0.22))
+	for path in [
+		[Vector2(420, 840), Vector2(500, 900)],
+		[Vector2(420, 840), Vector2(340, 990)],
+		[Vector2(420, 840), Vector2(650, 555)],
+		[Vector2(2030, 830), Vector2(2120, 960)],
+		[Vector2(2030, 830), Vector2(1850, 1050)]
+	]:
+		draw_line(_world_to_screen(path[0]), _world_to_screen(path[1]), Color(0.48, 0.36, 0.20, 0.34), 18 * zoom)
+		draw_line(_world_to_screen(path[0]), _world_to_screen(path[1]), Color(0.62, 0.50, 0.30, 0.20), 9 * zoom)
+
+
 func _draw_resources() -> void:
 	for node in resource_nodes:
 		if int(node.amount) <= 0:
@@ -774,17 +915,16 @@ func _draw_resources() -> void:
 			var source_building := _building_by_id(int(node.get("building_id", -1)))
 			if source_building.is_empty() or not bool(source_building.get("complete", true)):
 				continue
-		var color := _resource_color(node.type)
 		if str(node.get("source", "")) == "farm":
 			var farm_rect := Rect2(node.pos - Vector2(28, 20), Vector2(56, 40))
-			draw_rect(_world_rect(farm_rect), Color(0.55, 0.42, 0.18), true)
+			draw_rect(_world_rect(farm_rect), Color(0.66, 0.50, 0.20), true)
+			draw_rect(_world_rect(farm_rect), Color(0.24, 0.18, 0.08), false, 1.5)
 			for stripe in range(4):
 				var y: float = node.pos.y - 15 + stripe * 10
-				draw_line(_world_to_screen(Vector2(node.pos.x - 24, y)), _world_to_screen(Vector2(node.pos.x + 24, y + 6)), Color(0.86, 0.72, 0.32), 1.5 * zoom)
+				draw_line(_world_to_screen(Vector2(node.pos.x - 24, y)), _world_to_screen(Vector2(node.pos.x + 24, y + 6)), Color(0.92, 0.77, 0.28), 1.5 * zoom)
+			draw_string(font, _world_to_screen(node.pos + Vector2(-17, 6)), "FARM", HORIZONTAL_ALIGNMENT_LEFT, -1, 9 * zoom, Color(0.12, 0.09, 0.04))
 			continue
-		draw_circle(_world_to_screen(node.pos), float(node.radius) * zoom, color)
-		if node.type == "wood":
-			draw_line(_world_to_screen(node.pos), _world_to_screen(node.pos + Vector2(0, -24)), Color(0.24, 0.14, 0.07), 4 * zoom)
+		_draw_resource_node(node)
 
 
 func _draw_buildings() -> void:
@@ -794,18 +934,25 @@ func _draw_buildings() -> void:
 		var def: Dictionary = building_defs.get(building.type, {})
 		var size := _dict_size(def.get("size", {"x": 50, "y": 40}))
 		var rect := Rect2(building.pos - size * 0.5, size)
-		var base := Color(0.67, 0.52, 0.32) if building.owner == PLAYER else Color(0.48, 0.24, 0.22)
+		var base := Color(0.72, 0.56, 0.34) if building.owner == PLAYER else Color(0.56, 0.25, 0.22)
 		if building.owner == ENEMY and not _is_visible_pos(building.pos):
 			base = Color(0.25, 0.20, 0.17)
 		if not bool(building.get("complete", true)):
 			base = Color(0.43, 0.34, 0.24) if building.owner == PLAYER else Color(0.36, 0.22, 0.19)
 		draw_rect(_world_rect(rect), base, true)
-		draw_rect(_world_rect(rect), Color(0.18, 0.13, 0.08), false, 2)
+		draw_rect(_world_rect(rect), Color(0.11, 0.08, 0.05), false, 2.5)
+		if bool(building.get("complete", true)):
+			var roof_rect := Rect2(rect.position + Vector2(4, 4), Vector2(rect.size.x - 8, maxf(10.0, rect.size.y * 0.28)))
+			var roof_color := Color(0.28, 0.44, 0.70) if building.owner == PLAYER else Color(0.62, 0.18, 0.16)
+			draw_rect(_world_rect(roof_rect), roof_color, true)
+			draw_rect(_world_rect(roof_rect), Color(0.08, 0.07, 0.05), false, 1.5)
 		if not bool(building.get("complete", true)):
 			for beam in range(3):
 				var y: float = rect.position.y + 10.0 + float(beam) * maxf(8.0, size.y / 4.0)
 				draw_line(_world_to_screen(Vector2(rect.position.x + 6, y)), _world_to_screen(Vector2(rect.end.x - 6, y - 8)), Color(0.83, 0.69, 0.45), 2.0 * zoom)
-		draw_string(font, _world_to_screen(building.pos + Vector2(-size.x * 0.35, 4)), _short_building(building.type), HORIZONTAL_ALIGNMENT_LEFT, -1, 12 * zoom, Color.WHITE)
+		var label_pos := _world_to_screen(building.pos + Vector2(-size.x * 0.35, 8))
+		draw_string(font, label_pos + Vector2(1, 1), _short_building(building.type), HORIZONTAL_ALIGNMENT_LEFT, -1, 13 * zoom, Color(0.05, 0.04, 0.03))
+		draw_string(font, label_pos, _short_building(building.type), HORIZONTAL_ALIGNMENT_LEFT, -1, 13 * zoom, Color.WHITE)
 		_draw_health_bar(building.pos + Vector2(-size.x * 0.5, -size.y * 0.65), size.x, building.hp, building.max_hp)
 		if not bool(building.get("complete", true)):
 			_draw_build_progress_bar(building.pos + Vector2(-size.x * 0.5, -size.y * 0.65 - 8), size.x, building)
@@ -820,15 +967,36 @@ func _draw_units() -> void:
 	for unit in units:
 		if unit.owner == ENEMY and not _is_visible_pos(unit.pos):
 			continue
-		var color := Color(0.22, 0.42, 0.78) if unit.owner == PLAYER else Color(0.76, 0.19, 0.16)
-		if unit.type == "villager":
-			color = Color(0.30, 0.68, 0.92) if unit.owner == PLAYER else Color(0.9, 0.42, 0.35)
-		if unit.type == "scout":
-			color = Color(0.95, 0.85, 0.28)
-		draw_circle(_world_to_screen(unit.pos), 11 * zoom, color)
-		draw_circle(_world_to_screen(unit.pos), 11 * zoom, Color(0.08, 0.08, 0.08), false, 1.5)
+		var color := _unit_color(unit)
+		var screen := _world_to_screen(unit.pos)
+		if unit.type == "spearman":
+			var points := PackedVector2Array([screen + Vector2(0, -13 * zoom), screen + Vector2(-12 * zoom, 10 * zoom), screen + Vector2(12 * zoom, 10 * zoom)])
+			draw_colored_polygon(points, color)
+			_draw_polygon_outline(points, Color(0.06, 0.05, 0.04), 1.5)
+			draw_line(screen + Vector2(8 * zoom, -12 * zoom), screen + Vector2(18 * zoom, -22 * zoom), Color(0.82, 0.75, 0.58), 2.0 * zoom)
+		elif unit.type == "archer":
+			draw_circle(screen, 10 * zoom, color)
+			draw_arc(screen + Vector2(6, -2) * zoom, 12 * zoom, -1.25, 1.25, 12, Color(0.72, 0.48, 0.22), 2.0 * zoom)
+			draw_line(screen + Vector2(8, -11) * zoom, screen + Vector2(18, -14) * zoom, Color(0.88, 0.82, 0.62), 1.5 * zoom)
+			draw_circle(screen, 10 * zoom, Color(0.06, 0.05, 0.04), false, 1.5)
+		elif unit.type == "horseman":
+			draw_rect(Rect2(screen + Vector2(-15, -8) * zoom, Vector2(30, 16) * zoom), color, true)
+			draw_circle(screen + Vector2(12, -8) * zoom, 6 * zoom, color)
+			draw_rect(Rect2(screen + Vector2(-15, -8) * zoom, Vector2(30, 16) * zoom), Color(0.06, 0.05, 0.04), false, 1.5)
+		elif unit.type == "scout":
+			var points := PackedVector2Array([screen + Vector2(0, -13 * zoom), screen + Vector2(13 * zoom, 0), screen + Vector2(0, 13 * zoom), screen + Vector2(-13 * zoom, 0)])
+			draw_colored_polygon(points, color)
+			_draw_polygon_outline(points, Color(0.06, 0.05, 0.04), 1.5)
+		else:
+			draw_circle(screen, 11 * zoom, color)
+			draw_circle(screen, 11 * zoom, Color(0.06, 0.05, 0.04), false, 1.8)
+			draw_rect(Rect2(screen + Vector2(-5, -4) * zoom, Vector2(10, 8) * zoom), Color(0.88, 0.72, 0.48), true)
 		if selected_units.has(int(unit.id)):
-			draw_circle(_world_to_screen(unit.pos), 17 * zoom, SELECT_COLOR, false, 2)
+			draw_circle(screen, 18 * zoom, SELECT_COLOR, false, 2.5)
+		if unit.task == "gather":
+			draw_circle(screen + Vector2(10, -11) * zoom, 3.5 * zoom, _resource_color(unit.carry_type))
+		elif unit.task == "construct":
+			draw_line(screen + Vector2(-8, -12) * zoom, screen + Vector2(8, -20) * zoom, Color(0.95, 0.80, 0.38), 2.0 * zoom)
 		_draw_health_bar(unit.pos + Vector2(-17, -23), 34, unit.hp, unit.max_hp)
 
 
@@ -837,6 +1005,56 @@ func _draw_rally_marker(pos: Vector2) -> void:
 	draw_line(screen + Vector2(-7, 0), screen + Vector2(7, 0), Color(1.0, 0.86, 0.28), 2)
 	draw_line(screen + Vector2(0, -7), screen + Vector2(0, 7), Color(1.0, 0.86, 0.28), 2)
 	draw_circle(screen, 10 * zoom, Color(1.0, 0.86, 0.28), false, 1.5)
+
+
+func _draw_resource_node(node: Dictionary) -> void:
+	var screen := _world_to_screen(node.pos)
+	var source := str(node.get("source", ""))
+	match node.type:
+		"wood":
+			draw_circle(screen + Vector2(-5, -3) * zoom, 14 * zoom, Color(0.12, 0.34, 0.14))
+			draw_circle(screen + Vector2(6, -7) * zoom, 13 * zoom, Color(0.18, 0.44, 0.18))
+			draw_circle(screen + Vector2(3, 5) * zoom, 12 * zoom, Color(0.10, 0.30, 0.12))
+			draw_line(screen + Vector2(0, 9) * zoom, screen + Vector2(0, -21) * zoom, Color(0.30, 0.17, 0.08), 4 * zoom)
+		"stone":
+			var points := PackedVector2Array([screen + Vector2(-15, 8) * zoom, screen + Vector2(-7, -10) * zoom, screen + Vector2(9, -13) * zoom, screen + Vector2(17, 5) * zoom, screen + Vector2(4, 14) * zoom])
+			draw_colored_polygon(points, Color(0.62, 0.62, 0.60))
+			_draw_polygon_outline(points, Color(0.24, 0.24, 0.23), 1.5)
+		"gold":
+			var points := PackedVector2Array([screen + Vector2(0, -16) * zoom, screen + Vector2(15, -2) * zoom, screen + Vector2(6, 14) * zoom, screen + Vector2(-13, 9) * zoom, screen + Vector2(-13, -7) * zoom])
+			draw_colored_polygon(points, Color(0.96, 0.70, 0.16))
+			_draw_polygon_outline(points, Color(0.38, 0.25, 0.04), 1.5)
+		"food":
+			if source == "sheep":
+				draw_circle(screen, 12 * zoom, Color(0.95, 0.91, 0.78))
+				draw_circle(screen + Vector2(9, -4) * zoom, 6 * zoom, Color(0.88, 0.82, 0.66))
+				draw_line(screen + Vector2(-6, 10) * zoom, screen + Vector2(-8, 15) * zoom, Color(0.18, 0.12, 0.08), 1.5 * zoom)
+				draw_line(screen + Vector2(5, 10) * zoom, screen + Vector2(7, 15) * zoom, Color(0.18, 0.12, 0.08), 1.5 * zoom)
+			else:
+				for offset in [Vector2(-8, 0), Vector2(0, -7), Vector2(8, 0), Vector2(-2, 7)]:
+					draw_circle(screen + offset * zoom, 5.5 * zoom, Color(0.68, 0.08, 0.13))
+				draw_line(screen + Vector2(0, -12) * zoom, screen + Vector2(0, 11) * zoom, Color(0.15, 0.32, 0.10), 2 * zoom)
+
+
+func _draw_polygon_outline(points: PackedVector2Array, color: Color, width: float) -> void:
+	for i in range(points.size()):
+		draw_line(points[i], points[(i + 1) % points.size()], color, width)
+
+
+func _unit_color(unit: Dictionary) -> Color:
+	if unit.owner == ENEMY:
+		if unit.type == "villager":
+			return Color(0.96, 0.42, 0.32)
+		return Color(0.80, 0.12, 0.10)
+	if unit.type == "villager":
+		return Color(0.24, 0.62, 0.95)
+	if unit.type == "scout":
+		return Color(0.95, 0.82, 0.22)
+	if unit.type == "archer":
+		return Color(0.22, 0.76, 0.42)
+	if unit.type == "horseman":
+		return Color(0.52, 0.36, 0.88)
+	return Color(0.15, 0.35, 0.86)
 
 
 func _draw_health_bar(pos: Vector2, width: float, hp: int, max_hp: int) -> void:
@@ -859,6 +1077,18 @@ func _draw_selection_box() -> void:
 	if dragging:
 		draw_rect(_world_rect(Rect2(drag_start, drag_current - drag_start).abs()), Color(1, 0.94, 0.45, 0.16), true)
 		draw_rect(_world_rect(Rect2(drag_start, drag_current - drag_start).abs()), SELECT_COLOR, false, 1.5)
+	for marker in command_markers:
+		var pos: Vector2 = marker.pos
+		var life := float(marker.life)
+		var color := Color(0.8, 0.95, 1.0, life) if marker.kind == "move" else Color(1.0, 0.78, 0.22, life)
+		if marker.kind == "attack":
+			color = Color(1.0, 0.24, 0.16, life)
+		if marker.kind == "gather":
+			color = Color(0.45, 1.0, 0.38, life)
+		var screen := _world_to_screen(pos)
+		draw_line(screen + Vector2(-10, 0), screen + Vector2(10, 0), color, 2)
+		draw_line(screen + Vector2(0, -10), screen + Vector2(0, 10), color, 2)
+		draw_circle(screen, 15 * zoom * life, color, false, 1.5)
 
 
 func _draw_fog() -> void:
@@ -875,23 +1105,22 @@ func _draw_fog() -> void:
 
 
 func _draw_hud() -> void:
-	var panel := Rect2(0, 0, get_viewport_rect().size.x, 100)
-	draw_rect(panel, Color(0.08, 0.075, 0.055, 0.86), true)
-	var text := "Wood %d   Food %d   Stone %d   Gold %d   Pop %d/%d" % [
-		resources[PLAYER].wood,
-		resources[PLAYER].food,
-		resources[PLAYER].stone,
-		resources[PLAYER].gold,
-		_population_used(PLAYER),
-		_population_cap(PLAYER)
-	]
-	draw_string(font, Vector2(18, 29), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.98, 0.94, 0.82))
-	draw_string(font, Vector2(18, 58), "V Villager   T Spearman   H House   B Barracks   L Lumber   M Mining   F Mill   R Farm   Right-click move/gather/attack", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.86, 0.82, 0.70))
-	draw_string(font, Vector2(18, 84), steward_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.72, 0.9, 1.0))
+	var top_panel := Rect2(0, 0, get_viewport_rect().size.x, 72)
+	draw_rect(top_panel, Color(0.07, 0.055, 0.035, 0.93), true)
+	draw_rect(Rect2(0, 70, get_viewport_rect().size.x, 2), Color(0.78, 0.62, 0.32, 0.75), true)
+	_draw_resource_chip(Vector2(16, 14), "WOOD", int(resources[PLAYER].wood), Color(0.18, 0.42, 0.18))
+	_draw_resource_chip(Vector2(136, 14), "FOOD", int(resources[PLAYER].food), Color(0.72, 0.20, 0.16))
+	_draw_resource_chip(Vector2(256, 14), "STONE", int(resources[PLAYER].stone), Color(0.58, 0.58, 0.56))
+	_draw_resource_chip(Vector2(388, 14), "GOLD", int(resources[PLAYER].gold), Color(0.95, 0.72, 0.18))
+	_draw_resource_chip(Vector2(508, 14), "POP", _population_used(PLAYER), Color(0.28, 0.52, 0.88), "/%d" % _population_cap(PLAYER))
+	var age_text := "Age: %s" % current_age.capitalize()
+	if age_up_timer > 0:
+		age_text = "Advancing: %.0fs" % age_up_timer
+	draw_string(font, Vector2(650, 28), "Old Earth: First Kingdoms    %s" % age_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.98, 0.88, 0.62))
+	draw_string(font, Vector2(650, 55), steward_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.72, 0.9, 1.0))
 	_draw_selection_panel()
 	_draw_minimap()
-	draw_rect(Rect2(0, get_viewport_rect().size.y - 52, get_viewport_rect().size.x, 52), Color(0.08, 0.075, 0.055, 0.78), true)
-	draw_string(font, Vector2(18, get_viewport_rect().size.y - 21), notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+	_draw_command_bar()
 	if game_over:
 		draw_rect(get_viewport_rect(), Color(0, 0, 0, 0.55), true)
 		draw_string(font, Vector2(420, 330), notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(1, 0.93, 0.66))
@@ -1001,6 +1230,14 @@ func _idle_villager_count(owner: String) -> int:
 	return count
 
 
+func _selected_has_villager() -> bool:
+	for id in selected_units:
+		var unit := _unit_by_id(id)
+		if not unit.is_empty() and unit.type == "villager":
+			return true
+	return false
+
+
 func _active_gatherers(owner: String, resource_type: String) -> int:
 	var count := 0
 	for unit in units:
@@ -1106,14 +1343,30 @@ func _train_time(unit_type: String) -> float:
 			return 2.5
 		"spearman":
 			return 3.0
+		"archer":
+			return 3.4
+		"horseman":
+			return 4.4
 	return 3.0
+
+
+func _can_build_in_current_age(kind: String) -> bool:
+	var required := str(building_defs.get(kind, {}).get("required_age", "camp"))
+	return _age_rank(current_age) >= _age_rank(required)
+
+
+func _age_rank(age: String) -> int:
+	match age:
+		"village":
+			return 1
+	return 0
 
 
 func _draw_selection_panel() -> void:
 	var x: float = get_viewport_rect().size.x - 315
-	var rect := Rect2(x, 88, 296, 126)
-	draw_rect(rect, Color(0.08, 0.075, 0.055, 0.76), true)
-	draw_rect(rect, Color(0.78, 0.68, 0.42, 0.55), false, 1)
+	var rect := Rect2(x, 86, 296, 132)
+	draw_rect(rect, Color(0.09, 0.07, 0.045, 0.86), true)
+	draw_rect(rect, Color(0.82, 0.64, 0.34, 0.75), false, 1.5)
 	var title := "No selection"
 	var lines: Array[String] = []
 	if selected_building != -1:
@@ -1132,8 +1385,10 @@ func _draw_selection_panel() -> void:
 			var trains: Array = def.get("trains", [])
 			if bool(building.get("complete", true)) and trains.has("villager"):
 				lines.append("V: train Villager")
-			if bool(building.get("complete", true)) and trains.has("spearman"):
-				lines.append("T: train Spearman")
+			if bool(building.get("complete", true)) and not trains.is_empty() and not trains.has("villager"):
+				lines.append("T: train %s" % _display_unit(str(trains[0])))
+			if building.type == "town_center" and current_age == "camp":
+				lines.append("G: advance Village")
 	elif not selected_units.is_empty():
 		title = "%d unit(s)" % selected_units.size()
 		var workers := 0
@@ -1158,6 +1413,59 @@ func _draw_selection_panel() -> void:
 	for line in lines.slice(0, 5):
 		draw_string(font, Vector2(x + 12, y), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 		y += 20
+
+
+func _draw_resource_chip(pos: Vector2, label: String, amount: int, color: Color, suffix := "") -> void:
+	var rect := Rect2(pos, Vector2(106, 38))
+	draw_rect(rect, Color(0.14, 0.105, 0.065, 0.88), true)
+	draw_rect(rect, Color(0.62, 0.49, 0.28, 0.65), false, 1)
+	draw_circle(pos + Vector2(18, 19), 9, color)
+	draw_string(font, pos + Vector2(34, 15), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.78, 0.70, 0.55))
+	draw_string(font, pos + Vector2(34, 32), "%d%s" % [amount, suffix], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.94, 0.78))
+
+
+func _draw_command_bar() -> void:
+	var height := 132.0
+	var y := get_viewport_rect().size.y - height
+	draw_rect(Rect2(0, y, get_viewport_rect().size.x, height), Color(0.07, 0.055, 0.035, 0.94), true)
+	draw_rect(Rect2(0, y, get_viewport_rect().size.x, 2), Color(0.78, 0.62, 0.32, 0.75), true)
+	draw_string(font, Vector2(18, y + 25), notice, HORIZONTAL_ALIGNMENT_LEFT, 640, 17, Color(1.0, 0.94, 0.78))
+	var commands: Array[String] = []
+	if selected_building != -1:
+		var building := _building_by_id(selected_building)
+		if not building.is_empty():
+			commands.append("Right-click: Rally")
+			var def: Dictionary = building_defs.get(building.type, {})
+			var trains: Array = def.get("trains", [])
+			if trains.has("villager"):
+				commands.append("V Villager")
+			if not trains.is_empty() and not trains.has("villager"):
+				commands.append("T %s" % _display_unit(str(trains[0])))
+			if building.type == "town_center" and current_age == "camp":
+				commands.append("G Village Age")
+	elif not selected_units.is_empty():
+		commands.append("Right-click Move/Gather/Attack")
+		commands.append("I Idle Villager")
+		if _selected_has_villager():
+			commands.append("H House")
+			commands.append("B Barracks")
+			commands.append("L Lumber")
+			commands.append("M Mining")
+			commands.append("F Mill")
+			commands.append("R Farm")
+			if current_age == "village":
+				commands.append("C Archery")
+				commands.append("Y Stable")
+	else:
+		commands = ["Select villagers", "Gather food", "Build houses", "Scout map", "Click minimap"]
+	var x := 18.0
+	var row_y := y + 55.0
+	for command in commands.slice(0, 10):
+		var button := Rect2(Vector2(x, row_y), Vector2(104, 34))
+		draw_rect(button, Color(0.18, 0.135, 0.075, 0.92), true)
+		draw_rect(button, Color(0.72, 0.56, 0.30, 0.70), false, 1)
+		draw_string(font, button.position + Vector2(9, 22), command, HORIZONTAL_ALIGNMENT_LEFT, button.size.x - 14, 12, Color(0.96, 0.90, 0.74))
+		x += 112.0
 
 
 func _draw_minimap() -> void:
@@ -1194,7 +1502,7 @@ func _draw_minimap() -> void:
 
 func _minimap_rect() -> Rect2:
 	var viewport := get_viewport_rect().size
-	return Rect2(Vector2(viewport.x - MINIMAP_SIZE.x - 18, viewport.y - MINIMAP_SIZE.y - 66), MINIMAP_SIZE)
+	return Rect2(Vector2(viewport.x - MINIMAP_SIZE.x - 18, viewport.y - MINIMAP_SIZE.y - 14), MINIMAP_SIZE)
 
 
 func _minimap_point(world: Vector2) -> Vector2:
@@ -1352,6 +1660,12 @@ func _short_building(building_type: String) -> String:
 			return "MIN"
 		"mill":
 			return "MILL"
+		"archery_range":
+			return "ARCH"
+		"stable":
+			return "STBL"
+		"market":
+			return "MKT"
 	return building_type.left(3).to_upper()
 
 

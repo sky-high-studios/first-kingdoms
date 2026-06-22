@@ -19,6 +19,10 @@ func _init() -> void:
 	main._complete_building(house)
 	assert(bool(house.get("complete", false)))
 	assert(main._population_cap("player") == starting_cap + 5)
+	assert(not main._can_build_in_current_age("archery_range"))
+	main.current_age = "village"
+	assert(main._can_build_in_current_age("archery_range"))
+	assert(main._can_build_in_current_age("stable"))
 	var tc: Dictionary = main._first_building("player", "town_center")
 	var rally := Vector2(700, 900)
 	main._set_building_rally(int(tc.id), rally)
