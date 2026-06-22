@@ -70,6 +70,8 @@ powershell -ExecutionPolicy Bypass -File C:\Sky-Code\games\first-kingdoms\tools\
 - Double-click same-type selection and `I` idle-villager selection.
 - Villager and spearman training.
 - Rally points from selected production buildings.
+- Town Center rally to resources; new villagers auto-gather from resource rally.
+- Hover readouts for units, buildings, resources, HP, tasks, and remaining resource amount.
 - Building foundations, villager construction, repair, and completion-gated population/drop-off/training.
 - Camp to Village age-up from Town Center.
 - Village age unlocks Archery Range, Stable, Market, Archer, and Horseman.
@@ -89,6 +91,7 @@ Start with scene and script boundaries while preserving the current verified beh
 - `scripts/core/Main.gd` is the current working source of truth.
 - Preserve the finished-building rule: incomplete buildings do not add population, train, or receive resources.
 - Preserve the visibility rule: enemies are only commandable when visible; explored enemy buildings can remain as memory.
+- Preserve the rally rule: Town Center can rally to resources, and newly trained villagers should start gathering.
 - Preserve the progression rule: Archery Range, Stable, Market, Archer, and Horseman are Village-age content.
 - Keep runtime AI disabled; the steward and rival are deterministic authored logic.
 - Extract units, buildings, economy, combat, and UI one at a time.

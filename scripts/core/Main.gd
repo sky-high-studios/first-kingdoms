@@ -247,7 +247,9 @@ func _add_building(owner: String, building_type: String, pos: Vector2, free := f
 		"complete": complete,
 		"build_progress": build_time if complete else 0.0,
 		"build_time": build_time,
-		"rally_pos": pos + Vector2(86, 54)
+		"rally_pos": pos + Vector2(86, 54),
+		"rally_kind": "point",
+		"rally_id": -1
 	})
 	if bool(def.get("food_source", false)) and complete:
 		_add_farm_food_source(id)
@@ -421,7 +423,18 @@ func _set_building_rally(building_id: int, world: Vector2) -> void:
 	if trains.is_empty():
 		notice = "%s has no rally point." % _display_building(building.type)
 		return
+	var resource_id := _resource_at(world)
+	if resource_id != -1 and trains.has("villager"):
+		var node := _resource_by_id(resource_id)
+		building.rally_pos = node.pos
+		building.rally_kind = "resource"
+		building.rally_id = resource_id
+		stats.rally_orders = int(stats.rally_orders) + 1
+		notice = "%s rally set to %s." % [_display_building(building.type), _resource_display(node)]
+		return
 	building.rally_pos = world
+	building.rally_kind = "point"
+	building.rally_id = -1
 	stats.rally_orders = int(stats.rally_orders) + 1
 	notice = "%s rally point set." % _display_building(building.type)
 
@@ -594,7 +607,12 @@ func _update_units(delta: float) -> void:
 func _update_gatherer(unit: Dictionary, delta: float) -> void:
 	var node := _resource_by_id(int(unit.resource_id))
 	if node.is_empty() or int(node.amount) <= 0:
-		unit.task = "idle"
+		var next_node := _nearest_resource(unit.pos, unit.carry_type if unit.carry_type != "" else "food", 180.0)
+		if not next_node.is_empty():
+			unit.resource_id = int(next_node.id)
+			unit.target = next_node.pos
+		else:
+			unit.task = "idle"
 		return
 	if int(unit.carry_amount) >= 10:
 		var dropoff := _nearest_dropoff(unit.owner, unit.carry_type, unit.pos)
@@ -691,7 +709,14 @@ func _update_training(delta: float) -> void:
 			var unit_id := _add_unit(item.owner, item.type, spawn)
 			var new_unit := _unit_by_id(unit_id)
 			var rally: Vector2 = building.get("rally_pos", spawn)
-			if not new_unit.is_empty() and rally.distance_to(spawn) > 18.0:
+			if not new_unit.is_empty() and item.owner == PLAYER and item.type == "villager" and str(building.get("rally_kind", "point")) == "resource":
+				var node := _resource_by_id(int(building.get("rally_id", -1)))
+				if not node.is_empty() and int(node.amount) > 0:
+					new_unit.task = "gather"
+					new_unit.resource_id = int(node.id)
+					new_unit.target = node.pos
+					notice = "New villager rallied to %s." % _resource_display(node)
+			elif not new_unit.is_empty() and rally.distance_to(spawn) > 18.0:
 				new_unit.task = "move"
 				new_unit.target = rally
 			if item.owner == PLAYER:
@@ -1430,6 +1455,7 @@ func _draw_command_bar() -> void:
 	draw_rect(Rect2(0, y, get_viewport_rect().size.x, height), Color(0.07, 0.055, 0.035, 0.94), true)
 	draw_rect(Rect2(0, y, get_viewport_rect().size.x, 2), Color(0.78, 0.62, 0.32, 0.75), true)
 	draw_string(font, Vector2(18, y + 25), notice, HORIZONTAL_ALIGNMENT_LEFT, 640, 17, Color(1.0, 0.94, 0.78))
+	draw_string(font, Vector2(18, y + 47), _hover_summary(), HORIZONTAL_ALIGNMENT_LEFT, 640, 13, Color(0.74, 0.88, 0.98))
 	var commands: Array[String] = []
 	if selected_building != -1:
 		var building := _building_by_id(selected_building)
@@ -1459,7 +1485,7 @@ func _draw_command_bar() -> void:
 	else:
 		commands = ["Select villagers", "Gather food", "Build houses", "Scout map", "Click minimap"]
 	var x := 18.0
-	var row_y := y + 55.0
+	var row_y := y + 68.0
 	for command in commands.slice(0, 10):
 		var button := Rect2(Vector2(x, row_y), Vector2(104, 34))
 		draw_rect(button, Color(0.18, 0.135, 0.075, 0.92), true)
@@ -1528,6 +1554,60 @@ func _nearest_dropoff(owner: String, resource_type: String, pos: Vector2) -> Dic
 				best_dist = dist
 				best = building
 	return best
+
+
+func _nearest_resource(pos: Vector2, resource_type: String, radius: float) -> Dictionary:
+	var best := {}
+	var best_dist := radius
+	for node in resource_nodes:
+		if int(node.amount) <= 0 or node.type != resource_type:
+			continue
+		var dist: float = pos.distance_to(node.pos)
+		if dist < best_dist:
+			best_dist = dist
+			best = node
+	return best
+
+
+func _hover_summary() -> String:
+	var player_unit := _unit_at(hovered_world, PLAYER)
+	if player_unit != -1:
+		var unit := _unit_by_id(player_unit)
+		return "Hover: %s  HP %d/%d  Task %s" % [_display_unit(unit.type), int(unit.hp), int(unit.max_hp), str(unit.task).capitalize()]
+	var enemy_unit := _unit_at(hovered_world, ENEMY)
+	if enemy_unit != -1:
+		var unit := _unit_by_id(enemy_unit)
+		return "Hover: Enemy %s  HP %d/%d" % [_display_unit(unit.type), int(unit.hp), int(unit.max_hp)]
+	var player_building := _building_at(hovered_world, PLAYER)
+	if player_building != -1:
+		var building := _building_by_id(player_building)
+		var state := "Complete" if bool(building.get("complete", true)) else "Building %.0f%%" % _building_progress_percent(building)
+		return "Hover: %s  HP %d/%d  %s" % [_display_building(building.type), int(building.hp), int(building.max_hp), state]
+	var enemy_building := _building_at(hovered_world, ENEMY)
+	if enemy_building != -1:
+		var building := _building_by_id(enemy_building)
+		return "Hover: Enemy %s  HP %d/%d" % [_display_building(building.type), int(building.hp), int(building.max_hp)]
+	var resource_id := _resource_at(hovered_world)
+	if resource_id != -1:
+		var node := _resource_by_id(resource_id)
+		return "Hover: %s  %d remaining" % [_resource_display(node), int(node.amount)]
+	return "Hover: terrain"
+
+
+func _building_progress_percent(building: Dictionary) -> int:
+	var build_time := maxf(1.0, float(building.get("build_time", 8.0)))
+	return int(round(100.0 * clampf(float(building.get("build_progress", 0.0)) / build_time, 0.0, 1.0)))
+
+
+func _resource_display(node: Dictionary) -> String:
+	var source := str(node.get("source", ""))
+	if source == "sheep":
+		return "Sheep"
+	if source == "berries":
+		return "Berry Bush"
+	if source == "farm":
+		return "Farm"
+	return str(node.type).capitalize()
 
 
 func _unit_at(pos: Vector2, owner: String) -> int:

@@ -27,5 +27,14 @@ func _init() -> void:
 	var rally := Vector2(700, 900)
 	main._set_building_rally(int(tc.id), rally)
 	assert(tc.rally_pos == rally)
+	var sheep: Dictionary = {}
+	for node in main.resource_nodes:
+		if node.type == "food" and str(node.get("source", "")) == "sheep":
+			sheep = node
+			break
+	assert(not sheep.is_empty())
+	main._set_building_rally(int(tc.id), sheep.pos)
+	assert(str(tc.rally_kind) == "resource")
+	assert(int(tc.rally_id) == int(sheep.id))
 	print("first-kingdoms smoke ok: units=%d buildings=%d resources=%d" % [main.units.size(), main.buildings.size(), main.resource_nodes.size()])
 	quit()

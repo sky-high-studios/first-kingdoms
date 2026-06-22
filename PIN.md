@@ -41,6 +41,7 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Double left click: select visible units of the same type.
 - Right click: move, gather, or attack.
 - Right click with a selected production building: set rally point.
+- Right click a resource with selected Town Center: rally new villagers directly to work.
 - Left click minimap: jump camera.
 - `V`: train villager from selected Town Center.
 - `H`: place house with selected villager.
@@ -72,6 +73,8 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Fog of war hides unknown map space and blocks commands against unseen enemies.
 - Minimap shows explored land, visible land, resources, units, buildings, and current camera.
 - Production buildings support rally points.
+- Town Center resource rally sends new villagers straight to gathering.
+- Hover readouts identify units, buildings, resources, HP, task, and remaining resource amount.
 - Town Center advances from Camp to Village age.
 - Village age unlocks Archery Range, Stable, Market, Archer, and Horseman.
 - Town Center trains villagers.
