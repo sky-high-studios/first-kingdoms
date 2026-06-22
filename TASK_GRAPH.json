@@ -47,8 +47,15 @@
       "id": "rts.fog_minimap",
       "title": "Add fog of war and minimap",
       "phase": "systems",
-      "status": "pending",
-      "artifacts": ["scripts/camera", "scripts/ui"]
+      "status": "done",
+      "artifacts": ["scripts/core/Main.gd", "tools/smoke_test.gd", "captures/first-kingdoms-slice.png"]
+    },
+    {
+      "id": "rts.rally_and_selection",
+      "title": "Add rally points, minimap camera jumps, idle villager select, and double-click selection",
+      "phase": "systems",
+      "status": "done",
+      "artifacts": ["scripts/core/Main.gd", "tools/smoke_test.gd"]
     },
     {
       "id": "rts.age_up",

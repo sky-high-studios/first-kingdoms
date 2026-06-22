@@ -37,7 +37,10 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 
 - Left click: select unit or building.
 - Drag left mouse: box-select units.
+- Double left click: select visible units of the same type.
 - Right click: move, gather, or attack.
+- Right click with a selected production building: set rally point.
+- Left click minimap: jump camera.
 - `V`: train villager from selected Town Center.
 - `H`: place house with selected villager.
 - `B`: place barracks with selected villager.
@@ -46,6 +49,7 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - `F`: place mill.
 - `R`: place farm.
 - `T`: train spearman from selected barracks.
+- `I`: select idle villager.
 - `WASD`: pan camera.
 - Mouse wheel: zoom.
 - `F12`: capture screenshot.
@@ -58,6 +62,9 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Resources return to valid drop-off buildings.
 - Villagers place foundations, construct buildings, and repair damaged buildings.
 - Finished houses increase population cap; unfinished buildings do not train, drop off, or add population.
+- Fog of war hides unknown map space and blocks commands against unseen enemies.
+- Minimap shows explored land, visible land, resources, units, buildings, and current camera.
+- Production buildings support rally points.
 - Town Center trains villagers.
 - Lumber camps, mining camps, mills, and farms can be placed.
 - Barracks train spearmen.

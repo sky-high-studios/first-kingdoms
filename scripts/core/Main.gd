@@ -5,11 +5,15 @@ const MAP_SIZE := Vector2(2600, 1700)
 const SELECT_COLOR := Color(1.0, 0.92, 0.35, 1.0)
 const PLAYER := "player"
 const ENEMY := "enemy"
+const FOG_CELL := 80
+const MINIMAP_SIZE := Vector2(210, 138)
 
 var units: Array[Dictionary] = []
 var buildings: Array[Dictionary] = []
 var resource_nodes: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
+var explored_cells: Dictionary = {}
+var visible_cells: Dictionary = {}
 var selected_units: Array[int] = []
 var selected_building := -1
 var hovered_world := Vector2.ZERO
@@ -46,6 +50,8 @@ var stats := {
 	"population_block_events": 0,
 	"failed_placements": 0,
 	"enemy_raids": 0,
+	"rally_orders": 0,
+	"double_click_selects": 0,
 	"resources_returned": {"wood": 0, "food": 0, "stone": 0, "gold": 0}
 }
 
@@ -56,6 +62,7 @@ func _ready() -> void:
 	set_process(true)
 	_load_data()
 	_seed_map()
+	_update_visibility()
 
 
 func _process(delta: float) -> void:
@@ -65,6 +72,7 @@ func _process(delta: float) -> void:
 	_update_training(delta)
 	_update_enemy_ai(delta)
 	_update_steward(delta)
+	_update_visibility()
 	_check_game_over()
 	queue_redraw()
 
@@ -102,6 +110,8 @@ func _handle_key(event: InputEventKey) -> void:
 			_start_build_mode("mill")
 		KEY_R:
 			_start_build_mode("farm")
+		KEY_I:
+			_select_idle_villager()
 
 
 func _draw() -> void:
@@ -110,6 +120,7 @@ func _draw() -> void:
 	_draw_buildings()
 	_draw_units()
 	_draw_selection_box()
+	_draw_fog()
 	_draw_hud()
 
 
@@ -208,7 +219,8 @@ func _add_building(owner: String, building_type: String, pos: Vector2, free := f
 		"max_hp": hp,
 		"complete": complete,
 		"build_progress": build_time if complete else 0.0,
-		"build_time": build_time
+		"build_time": build_time,
+		"rally_pos": pos + Vector2(86, 54)
 	})
 	if bool(def.get("food_source", false)) and complete:
 		_add_farm_food_source(id)
@@ -265,8 +277,14 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		zoom = clamp(zoom / 1.08, 0.65, 1.8)
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			if _minimap_rect().has_point(event.position):
+				camera_pos = _minimap_to_world(event.position)
+				notice = "Camera moved on minimap."
+				return
 			if build_mode != "":
 				_place_building(build_mode, world)
+				return
+			if event.double_click and _select_same_type_at(world):
 				return
 			dragging = true
 			drag_start = world
@@ -307,6 +325,8 @@ func _finish_selection(world: Vector2) -> void:
 
 func _issue_right_click(world: Vector2) -> void:
 	if selected_units.is_empty():
+		if selected_building != -1:
+			_set_building_rally(selected_building, world)
 		return
 	var enemy_unit := _unit_at(world, ENEMY)
 	var enemy_building := _building_at(world, ENEMY)
@@ -334,6 +354,52 @@ func _issue_right_click(world: Vector2) -> void:
 			unit.build_id = -1
 			unit.attack_id = -1
 	notice = "Command issued."
+
+
+func _set_building_rally(building_id: int, world: Vector2) -> void:
+	var building := _building_by_id(building_id)
+	if building.is_empty():
+		return
+	if not bool(building.get("complete", true)):
+		notice = "%s must be finished before setting a rally point." % _display_building(building.type)
+		return
+	var def: Dictionary = building_defs.get(building.type, {})
+	var trains: Array = def.get("trains", [])
+	if trains.is_empty():
+		notice = "%s has no rally point." % _display_building(building.type)
+		return
+	building.rally_pos = world
+	stats.rally_orders = int(stats.rally_orders) + 1
+	notice = "%s rally point set." % _display_building(building.type)
+
+
+func _select_same_type_at(world: Vector2) -> bool:
+	var unit_id := _unit_at(world, PLAYER)
+	if unit_id == -1:
+		return false
+	var clicked := _unit_by_id(unit_id)
+	if clicked.is_empty():
+		return false
+	selected_units.clear()
+	selected_building = -1
+	for unit in units:
+		if unit.owner == PLAYER and unit.type == clicked.type and _is_visible_pos(unit.pos):
+			selected_units.append(int(unit.id))
+	stats.double_click_selects = int(stats.double_click_selects) + 1
+	notice = "%d %s unit(s) selected." % [selected_units.size(), _display_unit(clicked.type)]
+	return true
+
+
+func _select_idle_villager() -> void:
+	for unit in units:
+		if unit.owner == PLAYER and unit.type == "villager" and unit.task == "idle":
+			selected_units.clear()
+			selected_units.append(int(unit.id))
+			selected_building = -1
+			camera_pos = unit.pos
+			notice = "Idle villager selected."
+			return
+	notice = "No idle villagers."
 
 
 func _set_unit_attack(unit: Dictionary, attack_kind: String, target_id: int) -> void:
@@ -524,7 +590,12 @@ func _update_training(delta: float) -> void:
 		var building := _building_by_id(int(item.building_id))
 		if not building.is_empty():
 			var spawn: Vector2 = building.pos + Vector2(70, 54).rotated(randf() * TAU)
-			_add_unit(item.owner, item.type, spawn)
+			var unit_id := _add_unit(item.owner, item.type, spawn)
+			var new_unit := _unit_by_id(unit_id)
+			var rally: Vector2 = building.get("rally_pos", spawn)
+			if not new_unit.is_empty() and rally.distance_to(spawn) > 18.0:
+				new_unit.task = "move"
+				new_unit.target = rally
 			if item.owner == PLAYER:
 				if item.type == "villager":
 					stats.villagers_trained += 1
@@ -635,6 +706,46 @@ func _update_camera(delta: float) -> void:
 	camera_pos.y = clamp(camera_pos.y, 0, MAP_SIZE.y)
 
 
+func _update_visibility() -> void:
+	visible_cells.clear()
+	for building in buildings:
+		if building.owner == PLAYER:
+			var radius := 280.0 if bool(building.get("complete", true)) else 170.0
+			_reveal_area(building.pos, radius)
+	for unit in units:
+		if unit.owner == PLAYER:
+			var radius := 360.0 if unit.type == "scout" else 245.0
+			_reveal_area(unit.pos, radius)
+
+
+func _reveal_area(pos: Vector2, radius: float) -> void:
+	var min_x := maxi(0, int(floor((pos.x - radius) / FOG_CELL)))
+	var max_x := mini(int(ceil(MAP_SIZE.x / FOG_CELL)), int(ceil((pos.x + radius) / FOG_CELL)))
+	var min_y := maxi(0, int(floor((pos.y - radius) / FOG_CELL)))
+	var max_y := mini(int(ceil(MAP_SIZE.y / FOG_CELL)), int(ceil((pos.y + radius) / FOG_CELL)))
+	for x in range(min_x, max_x + 1):
+		for y in range(min_y, max_y + 1):
+			var center := Vector2(float(x) * FOG_CELL + FOG_CELL * 0.5, float(y) * FOG_CELL + FOG_CELL * 0.5)
+			if center.distance_to(pos) <= radius:
+				var key := "%d:%d" % [x, y]
+				visible_cells[key] = true
+				explored_cells[key] = true
+
+
+func _is_visible_pos(pos: Vector2) -> bool:
+	return visible_cells.has(_fog_key(pos))
+
+
+func _is_explored_pos(pos: Vector2) -> bool:
+	return explored_cells.has(_fog_key(pos))
+
+
+func _fog_key(pos: Vector2) -> String:
+	var x := int(clampf(floor(pos.x / FOG_CELL), 0.0, floor(MAP_SIZE.x / FOG_CELL)))
+	var y := int(clampf(floor(pos.y / FOG_CELL), 0.0, floor(MAP_SIZE.y / FOG_CELL)))
+	return "%d:%d" % [x, y]
+
+
 func _draw_world() -> void:
 	draw_rect(_world_rect(Rect2(Vector2.ZERO, MAP_SIZE)), Color(0.36, 0.52, 0.31), true)
 	for x in range(0, int(MAP_SIZE.x), 160):
@@ -657,6 +768,8 @@ func _draw_resources() -> void:
 	for node in resource_nodes:
 		if int(node.amount) <= 0:
 			continue
+		if not _is_explored_pos(node.pos):
+			continue
 		if str(node.get("source", "")) == "farm":
 			var source_building := _building_by_id(int(node.get("building_id", -1)))
 			if source_building.is_empty() or not bool(source_building.get("complete", true)):
@@ -676,10 +789,14 @@ func _draw_resources() -> void:
 
 func _draw_buildings() -> void:
 	for building in buildings:
+		if building.owner == ENEMY and not _is_explored_pos(building.pos):
+			continue
 		var def: Dictionary = building_defs.get(building.type, {})
 		var size := _dict_size(def.get("size", {"x": 50, "y": 40}))
 		var rect := Rect2(building.pos - size * 0.5, size)
 		var base := Color(0.67, 0.52, 0.32) if building.owner == PLAYER else Color(0.48, 0.24, 0.22)
+		if building.owner == ENEMY and not _is_visible_pos(building.pos):
+			base = Color(0.25, 0.20, 0.17)
 		if not bool(building.get("complete", true)):
 			base = Color(0.43, 0.34, 0.24) if building.owner == PLAYER else Color(0.36, 0.22, 0.19)
 		draw_rect(_world_rect(rect), base, true)
@@ -694,10 +811,15 @@ func _draw_buildings() -> void:
 			_draw_build_progress_bar(building.pos + Vector2(-size.x * 0.5, -size.y * 0.65 - 8), size.x, building)
 		if int(building.id) == selected_building:
 			draw_rect(_world_rect(rect.grow(5)), SELECT_COLOR, false, 3)
+			if building.has("rally_pos"):
+				draw_line(_world_to_screen(building.pos), _world_to_screen(building.rally_pos), Color(1.0, 0.86, 0.28), 1.5)
+				_draw_rally_marker(building.rally_pos)
 
 
 func _draw_units() -> void:
 	for unit in units:
+		if unit.owner == ENEMY and not _is_visible_pos(unit.pos):
+			continue
 		var color := Color(0.22, 0.42, 0.78) if unit.owner == PLAYER else Color(0.76, 0.19, 0.16)
 		if unit.type == "villager":
 			color = Color(0.30, 0.68, 0.92) if unit.owner == PLAYER else Color(0.9, 0.42, 0.35)
@@ -708,6 +830,13 @@ func _draw_units() -> void:
 		if selected_units.has(int(unit.id)):
 			draw_circle(_world_to_screen(unit.pos), 17 * zoom, SELECT_COLOR, false, 2)
 		_draw_health_bar(unit.pos + Vector2(-17, -23), 34, unit.hp, unit.max_hp)
+
+
+func _draw_rally_marker(pos: Vector2) -> void:
+	var screen := _world_to_screen(pos)
+	draw_line(screen + Vector2(-7, 0), screen + Vector2(7, 0), Color(1.0, 0.86, 0.28), 2)
+	draw_line(screen + Vector2(0, -7), screen + Vector2(0, 7), Color(1.0, 0.86, 0.28), 2)
+	draw_circle(screen, 10 * zoom, Color(1.0, 0.86, 0.28), false, 1.5)
 
 
 func _draw_health_bar(pos: Vector2, width: float, hp: int, max_hp: int) -> void:
@@ -732,6 +861,19 @@ func _draw_selection_box() -> void:
 		draw_rect(_world_rect(Rect2(drag_start, drag_current - drag_start).abs()), SELECT_COLOR, false, 1.5)
 
 
+func _draw_fog() -> void:
+	var cols := int(ceil(MAP_SIZE.x / FOG_CELL))
+	var rows := int(ceil(MAP_SIZE.y / FOG_CELL))
+	for x in range(cols):
+		for y in range(rows):
+			var key := "%d:%d" % [x, y]
+			var world_rect := Rect2(Vector2(x * FOG_CELL, y * FOG_CELL), Vector2(FOG_CELL, FOG_CELL))
+			if not explored_cells.has(key):
+				draw_rect(_world_rect(world_rect), Color(0.015, 0.018, 0.015, 0.88), true)
+			elif not visible_cells.has(key):
+				draw_rect(_world_rect(world_rect), Color(0.015, 0.018, 0.015, 0.45), true)
+
+
 func _draw_hud() -> void:
 	var panel := Rect2(0, 0, get_viewport_rect().size.x, 100)
 	draw_rect(panel, Color(0.08, 0.075, 0.055, 0.86), true)
@@ -747,6 +889,7 @@ func _draw_hud() -> void:
 	draw_string(font, Vector2(18, 58), "V Villager   T Spearman   H House   B Barracks   L Lumber   M Mining   F Mill   R Farm   Right-click move/gather/attack", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.86, 0.82, 0.70))
 	draw_string(font, Vector2(18, 84), steward_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.72, 0.9, 1.0))
 	_draw_selection_panel()
+	_draw_minimap()
 	draw_rect(Rect2(0, get_viewport_rect().size.y - 52, get_viewport_rect().size.x, 52), Color(0.08, 0.075, 0.055, 0.78), true)
 	draw_string(font, Vector2(18, get_viewport_rect().size.y - 21), notice, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
 	if game_over:
@@ -1017,6 +1160,54 @@ func _draw_selection_panel() -> void:
 		y += 20
 
 
+func _draw_minimap() -> void:
+	var rect := _minimap_rect()
+	draw_rect(rect, Color(0.055, 0.07, 0.045, 0.92), true)
+	draw_rect(rect, Color(0.78, 0.68, 0.42, 0.65), false, 1)
+	for key in explored_cells.keys():
+		var parts := str(key).split(":")
+		if parts.size() != 2:
+			continue
+		var cell := Rect2(
+			_minimap_point(Vector2(float(parts[0].to_int()) * FOG_CELL, float(parts[1].to_int()) * FOG_CELL)),
+			Vector2(maxf(1.0, rect.size.x * FOG_CELL / MAP_SIZE.x), maxf(1.0, rect.size.y * FOG_CELL / MAP_SIZE.y))
+		)
+		var color := Color(0.29, 0.44, 0.25, 0.85) if visible_cells.has(key) else Color(0.16, 0.22, 0.15, 0.75)
+		draw_rect(cell, color, true)
+	for node in resource_nodes:
+		if int(node.amount) > 0 and _is_explored_pos(node.pos):
+			draw_circle(_minimap_point(node.pos), 1.5, _resource_color(node.type))
+	for building in buildings:
+		if building.owner == PLAYER or _is_explored_pos(building.pos):
+			var color := Color(0.30, 0.58, 0.94) if building.owner == PLAYER else Color(0.83, 0.28, 0.22)
+			draw_rect(Rect2(_minimap_point(building.pos) - Vector2(2, 2), Vector2(4, 4)), color, true)
+	for unit in units:
+		if unit.owner == PLAYER or _is_visible_pos(unit.pos):
+			var color := Color(0.38, 0.78, 1.0) if unit.owner == PLAYER else Color(1.0, 0.28, 0.22)
+			draw_circle(_minimap_point(unit.pos), 2.0, color)
+	var view_size := get_viewport_rect().size / zoom
+	var view_rect := Rect2(camera_pos - view_size * 0.5, view_size)
+	var mm_pos := _minimap_point(view_rect.position)
+	var mm_end := _minimap_point(view_rect.end)
+	draw_rect(Rect2(mm_pos, mm_end - mm_pos), Color(1.0, 0.94, 0.55, 0.22), false, 1)
+
+
+func _minimap_rect() -> Rect2:
+	var viewport := get_viewport_rect().size
+	return Rect2(Vector2(viewport.x - MINIMAP_SIZE.x - 18, viewport.y - MINIMAP_SIZE.y - 66), MINIMAP_SIZE)
+
+
+func _minimap_point(world: Vector2) -> Vector2:
+	var rect := _minimap_rect()
+	return rect.position + Vector2(world.x / MAP_SIZE.x * rect.size.x, world.y / MAP_SIZE.y * rect.size.y)
+
+
+func _minimap_to_world(point: Vector2) -> Vector2:
+	var rect := _minimap_rect()
+	var local := (point - rect.position) / rect.size
+	return Vector2(clampf(local.x, 0.0, 1.0) * MAP_SIZE.x, clampf(local.y, 0.0, 1.0) * MAP_SIZE.y)
+
+
 func _nearest_dropoff(owner: String, resource_type: String, pos: Vector2) -> Dictionary:
 	var best := {}
 	var best_dist := INF
@@ -1033,6 +1224,8 @@ func _nearest_dropoff(owner: String, resource_type: String, pos: Vector2) -> Dic
 
 func _unit_at(pos: Vector2, owner: String) -> int:
 	for unit in units:
+		if owner == ENEMY and not _is_visible_pos(unit.pos):
+			continue
 		if unit.owner == owner and unit.pos.distance_to(pos) < 20:
 			return int(unit.id)
 	return -1
@@ -1041,6 +1234,8 @@ func _unit_at(pos: Vector2, owner: String) -> int:
 func _building_at(pos: Vector2, owner: String) -> int:
 	for building in buildings:
 		if building.owner != owner:
+			continue
+		if owner == ENEMY and not _is_visible_pos(building.pos):
 			continue
 		var def: Dictionary = building_defs.get(building.type, {})
 		var size := _dict_size(def.get("size", {"x": 50, "y": 40}))
@@ -1051,6 +1246,8 @@ func _building_at(pos: Vector2, owner: String) -> int:
 
 func _resource_at(pos: Vector2) -> int:
 	for node in resource_nodes:
+		if not _is_explored_pos(node.pos):
+			continue
 		if int(node.amount) > 0 and node.pos.distance_to(pos) < float(node.radius) + 8:
 			return int(node.id)
 	return -1

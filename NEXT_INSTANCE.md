@@ -66,8 +66,11 @@ powershell -ExecutionPolicy Bypass -File C:\Sky-Code\games\first-kingdoms\tools\
 - Town Center, house, barracks, lumber camp, mining camp, mill, farm.
 - Wood, food, stone, gold.
 - Selection, drag select, right-click move/gather/attack.
+- Double-click same-type selection and `I` idle-villager selection.
 - Villager and spearman training.
+- Rally points from selected production buildings.
 - Building foundations, villager construction, repair, and completion-gated population/drop-off/training.
+- Fog of war, exploration memory, and minimap camera jumps.
 - Authored adaptive enemy pressure.
 - State-aware steward hints in the HUD.
 - Deterministic post-match recap.
@@ -81,6 +84,7 @@ Start with scene and script boundaries while preserving the current verified beh
 
 - `scripts/core/Main.gd` is the current working source of truth.
 - Preserve the finished-building rule: incomplete buildings do not add population, train, or receive resources.
+- Preserve the visibility rule: enemies are only commandable when visible; explored enemy buildings can remain as memory.
 - Keep runtime AI disabled; the steward and rival are deterministic authored logic.
 - Extract units, buildings, economy, combat, and UI one at a time.
 - Run `tools\verify.ps1` after every extraction.
