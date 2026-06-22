@@ -29,6 +29,7 @@ var drag_current := Vector2.ZERO
 var dragging := false
 var next_id := 1
 var build_mode := ""
+var command_mode := ""
 var notice := "Opening: gather sheep or berries, build houses, scout, then add camps."
 var game_over := false
 var enemy_timer := 0.0
@@ -55,6 +56,8 @@ var stats := {
 	"enemy_raids": 0,
 	"rally_orders": 0,
 	"double_click_selects": 0,
+	"attack_move_orders": 0,
+	"build_cancels": 0,
 	"resources_returned": {"wood": 0, "food": 0, "stone": 0, "gold": 0}
 }
 
@@ -121,10 +124,14 @@ func _handle_key(event: InputEventKey) -> void:
 			_start_build_mode("stable")
 		KEY_N:
 			_start_build_mode("market")
+		KEY_E:
+			_start_attack_move_mode()
 		KEY_G:
 			_start_age_up()
 		KEY_I:
 			_select_idle_villager()
+		KEY_DELETE, KEY_BACKSPACE:
+			_cancel_selected_foundation()
 
 
 func _draw() -> void:
@@ -220,6 +227,7 @@ func _add_unit(owner: String, unit_type: String, pos: Vector2) -> int:
 		"build_id": -1,
 		"attack_id": -1,
 		"attack_kind": "",
+		"attack_move_target": Vector2.INF,
 		"cooldown": 0.0
 	})
 	return id
@@ -313,6 +321,9 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			if build_mode != "":
 				_place_building(build_mode, world)
 				return
+			if command_mode == "attack_move":
+				_issue_attack_move(world)
+				return
 			if event.double_click and _select_same_type_at(world):
 				return
 			dragging = true
@@ -326,6 +337,9 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		if build_mode != "":
 			build_mode = ""
 			notice = "Build cancelled."
+		elif command_mode != "":
+			command_mode = ""
+			notice = "Command cancelled."
 		else:
 			_issue_right_click(world)
 
@@ -411,6 +425,39 @@ func _issue_right_click(world: Vector2) -> void:
 		notice = "Move command."
 
 
+func _start_attack_move_mode() -> void:
+	if selected_units.is_empty():
+		notice = "Select units before attack-moving."
+		return
+	build_mode = ""
+	command_mode = "attack_move"
+	notice = "Attack-move: left click ground. Right click cancels."
+
+
+func _issue_attack_move(world: Vector2) -> void:
+	if selected_units.is_empty():
+		command_mode = ""
+		return
+	var ordered_units := selected_units.duplicate()
+	var command_index := 0
+	for id in selected_units:
+		var unit := _unit_by_id(id)
+		if unit.is_empty():
+			continue
+		unit.task = "attack_move"
+		unit.attack_kind = ""
+		unit.attack_id = -1
+		unit.build_id = -1
+		unit.resource_id = -1
+		unit.attack_move_target = _formation_pos(world, command_index, ordered_units.size())
+		unit.target = unit.attack_move_target
+		command_index += 1
+	stats.attack_move_orders = int(stats.attack_move_orders) + 1
+	_add_command_marker(world, "attack")
+	command_mode = ""
+	notice = "Attack-move command."
+
+
 func _set_building_rally(building_id: int, world: Vector2) -> void:
 	var building := _building_by_id(building_id)
 	if building.is_empty():
@@ -473,6 +520,7 @@ func _set_unit_attack(unit: Dictionary, attack_kind: String, target_id: int) -> 
 	unit.attack_kind = attack_kind
 	unit.attack_id = target_id
 	unit.build_id = -1
+	unit.attack_move_target = Vector2.INF
 	var target := _target_position(attack_kind, target_id)
 	unit.target = target
 
@@ -485,6 +533,7 @@ func _set_unit_construct(unit: Dictionary, building_id: int) -> void:
 	unit.build_id = building_id
 	unit.resource_id = -1
 	unit.attack_id = -1
+	unit.attack_move_target = Vector2.INF
 	unit.target = building.pos
 	if bool(building.get("complete", true)) and int(building.hp) >= int(building.max_hp):
 		notice = "%s is already sound." % _display_building(building.type)
@@ -493,6 +542,7 @@ func _set_unit_construct(unit: Dictionary, building_id: int) -> void:
 
 
 func _start_build_mode(kind: String) -> void:
+	command_mode = ""
 	if not _can_build_in_current_age(kind):
 		notice = "%s unlocks in Village age." % _display_building(kind)
 		return
@@ -506,6 +556,30 @@ func _start_build_mode(kind: String) -> void:
 		return
 	build_mode = kind
 	notice = "Place %s with left click. Right click cancels." % _display_building(kind)
+
+
+func _cancel_selected_foundation() -> void:
+	if selected_building == -1:
+		notice = "Select an unfinished building to cancel."
+		return
+	var building := _building_by_id(selected_building)
+	if building.is_empty() or building.owner != PLAYER:
+		return
+	if bool(building.get("complete", true)):
+		notice = "Only unfinished foundations can be cancelled."
+		return
+	var cost: Dictionary = building_defs.get(building.type, {}).get("cost", {})
+	for resource in cost.keys():
+		resources[PLAYER][resource] = int(resources[PLAYER].get(resource, 0)) + int(round(float(cost[resource]) * 0.75))
+	for unit in units:
+		if int(unit.get("build_id", -1)) == selected_building:
+			unit.task = "idle"
+			unit.build_id = -1
+	_remove_farm_food_source(selected_building)
+	buildings.erase(building)
+	stats.build_cancels = int(stats.build_cancels) + 1
+	selected_building = -1
+	notice = "Foundation cancelled. Most resources refunded."
 
 
 func _place_building(kind: String, pos: Vector2) -> void:
@@ -599,6 +673,8 @@ func _update_units(delta: float) -> void:
 			_update_constructor(unit, delta)
 		elif unit.task == "attack":
 			_update_attacker(unit, delta)
+		elif unit.task == "attack_move":
+			_update_attack_mover(unit, delta)
 		else:
 			_move_toward(unit, unit.target, delta)
 	_remove_dead()
@@ -686,6 +762,31 @@ func _update_attacker(unit: Dictionary, delta: float) -> void:
 		var damage := int(unit_defs[unit.type].get("damage", 4))
 		_damage_target(unit.attack_kind, int(unit.attack_id), damage)
 		unit.cooldown = 0.9
+
+
+func _update_attack_mover(unit: Dictionary, delta: float) -> void:
+	var found := _nearest_enemy_target(unit.owner, unit.pos, 175.0)
+	if not found.is_empty():
+		unit.attack_kind = str(found.kind)
+		unit.attack_id = int(found.id)
+		var target_pos := _target_position(unit.attack_kind, int(unit.attack_id))
+		unit.target = target_pos
+		var range := float(unit_defs[unit.type].get("attack_range", 20))
+		if unit.pos.distance_to(target_pos) > range:
+			_move_toward(unit, target_pos, delta)
+			return
+		if unit.cooldown <= 0:
+			var damage := int(unit_defs[unit.type].get("damage", 4))
+			_damage_target(unit.attack_kind, int(unit.attack_id), damage)
+			unit.cooldown = 0.9
+		return
+	var destination: Vector2 = unit.get("attack_move_target", unit.target)
+	unit.target = destination
+	if unit.pos.distance_to(destination) < 4.0:
+		unit.task = "idle"
+		unit.attack_move_target = Vector2.INF
+		return
+	_move_toward(unit, destination, delta)
 
 
 func _move_toward(unit: Dictionary, target: Vector2, delta: float) -> void:
@@ -1313,6 +1414,31 @@ func _nearest_player_unit(kind: String, pos: Vector2) -> Dictionary:
 	return best
 
 
+func _nearest_enemy_target(owner: String, pos: Vector2, radius: float) -> Dictionary:
+	var enemy := ENEMY if owner == PLAYER else PLAYER
+	var best := {}
+	var best_dist := radius
+	for unit in units:
+		if unit.owner != enemy:
+			continue
+		if owner == PLAYER and not _is_visible_pos(unit.pos):
+			continue
+		var dist: float = pos.distance_to(unit.pos)
+		if dist < best_dist:
+			best_dist = dist
+			best = {"kind": "unit", "id": int(unit.id)}
+	for building in buildings:
+		if building.owner != enemy:
+			continue
+		if owner == PLAYER and not _is_visible_pos(building.pos):
+			continue
+		var dist: float = pos.distance_to(building.pos)
+		if dist < best_dist:
+			best_dist = dist
+			best = {"kind": "building", "id": int(building.id)}
+	return best
+
+
 func _build_match_recap(victory: bool) -> String:
 	var style := "Builder"
 	if _military_count(PLAYER) >= 6:
@@ -1461,6 +1587,8 @@ func _draw_command_bar() -> void:
 		var building := _building_by_id(selected_building)
 		if not building.is_empty():
 			commands.append("Right-click: Rally")
+			if not bool(building.get("complete", true)):
+				commands.append("Del Cancel")
 			var def: Dictionary = building_defs.get(building.type, {})
 			var trains: Array = def.get("trains", [])
 			if trains.has("villager"):
@@ -1471,6 +1599,7 @@ func _draw_command_bar() -> void:
 				commands.append("G Village Age")
 	elif not selected_units.is_empty():
 		commands.append("Right-click Move/Gather/Attack")
+		commands.append("E Attack-Move")
 		commands.append("I Idle Villager")
 		if _selected_has_villager():
 			commands.append("H House")

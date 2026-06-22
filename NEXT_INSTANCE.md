@@ -68,11 +68,13 @@ powershell -ExecutionPolicy Bypass -File C:\Sky-Code\games\first-kingdoms\tools\
 - AoE-style opening with Town Center, 3 villagers, scout, sheep, berries, wood, stone, and gold.
 - Selection, shift selection, drag select, right-click move/gather/attack/build/repair.
 - Double-click same-type selection and `I` idle-villager selection.
+- `E` attack-move with visible target acquisition.
 - Villager and spearman training.
 - Rally points from selected production buildings.
 - Town Center rally to resources; new villagers auto-gather from resource rally.
 - Hover readouts for units, buildings, resources, HP, tasks, and remaining resource amount.
 - Building foundations, villager construction, repair, and completion-gated population/drop-off/training.
+- Unfinished buildings can be cancelled with partial refund.
 - Camp to Village age-up from Town Center.
 - Village age unlocks Archery Range, Stable, Market, Archer, and Horseman.
 - Fog of war, exploration memory, and minimap camera jumps.
@@ -92,6 +94,8 @@ Start with scene and script boundaries while preserving the current verified beh
 - Preserve the finished-building rule: incomplete buildings do not add population, train, or receive resources.
 - Preserve the visibility rule: enemies are only commandable when visible; explored enemy buildings can remain as memory.
 - Preserve the rally rule: Town Center can rally to resources, and newly trained villagers should start gathering.
+- Preserve attack-move: player units acquire only visible enemies while moving.
+- Preserve cancellation: only unfinished player foundations can be cancelled/refunded.
 - Preserve the progression rule: Archery Range, Stable, Market, Archer, and Horseman are Village-age content.
 - Keep runtime AI disabled; the steward and rival are deterministic authored logic.
 - Extract units, buildings, economy, combat, and UI one at a time.

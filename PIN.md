@@ -43,6 +43,8 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Right click with a selected production building: set rally point.
 - Right click a resource with selected Town Center: rally new villagers directly to work.
 - Left click minimap: jump camera.
+- `E`: attack-move selected units, then left click ground.
+- `Delete` / `Backspace`: cancel selected unfinished foundation.
 - `V`: train villager from selected Town Center.
 - `H`: place house with selected villager.
 - `B`: place barracks with selected villager.
@@ -70,6 +72,8 @@ The Old Earth layer makes each civilization distinct, but the player should neve
 - Resources return to valid drop-off buildings.
 - Villagers place foundations, construct buildings, and repair damaged buildings.
 - Finished houses increase population cap; unfinished buildings do not train, drop off, or add population.
+- Unfinished foundations can be cancelled with a partial refund.
+- Attack-move acquires visible enemies while units move.
 - Fog of war hides unknown map space and blocks commands against unseen enemies.
 - Minimap shows explored land, visible land, resources, units, buildings, and current camera.
 - Production buildings support rally points.

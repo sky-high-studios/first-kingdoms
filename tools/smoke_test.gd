@@ -36,5 +36,19 @@ func _init() -> void:
 	main._set_building_rally(int(tc.id), sheep.pos)
 	assert(str(tc.rally_kind) == "resource")
 	assert(int(tc.rally_id) == int(sheep.id))
+	main.selected_units.clear()
+	for unit in main.units:
+		if unit.owner == "player":
+			main.selected_units.append(int(unit.id))
+			break
+	main._issue_attack_move(Vector2(900, 900))
+	var ordered: Dictionary = main._unit_by_id(int(main.selected_units[0]))
+	assert(str(ordered.task) == "attack_move")
+	var wood_before: int = int(main.resources.player.wood)
+	var cancel_id: int = main._add_building("player", "house", Vector2(690, 820), false)
+	main.selected_building = cancel_id
+	main._cancel_selected_foundation()
+	assert(main._building_by_id(cancel_id).is_empty())
+	assert(int(main.resources.player.wood) > wood_before - 35)
 	print("first-kingdoms smoke ok: units=%d buildings=%d resources=%d" % [main.units.size(), main.buildings.size(), main.resource_nodes.size()])
 	quit()
