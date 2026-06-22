@@ -1,0 +1,74 @@
+{
+  "town_center": {
+    "display_name": "Town Center",
+    "cost": { "wood": 275, "stone": 100 },
+    "hp": 900,
+    "build_time": 18.0,
+    "size": { "x": 92, "y": 78 },
+    "population_cap": 8,
+    "trains": ["villager"],
+    "dropoff": ["wood", "food", "stone", "gold"]
+  },
+  "house": {
+    "display_name": "House",
+    "cost": { "wood": 35 },
+    "hp": 180,
+    "build_time": 7.0,
+    "size": { "x": 44, "y": 36 },
+    "population_cap": 5,
+    "trains": [],
+    "dropoff": []
+  },
+  "barracks": {
+    "display_name": "Barracks",
+    "cost": { "wood": 130 },
+    "hp": 420,
+    "build_time": 14.0,
+    "size": { "x": 70, "y": 54 },
+    "population_cap": 0,
+    "trains": ["spearman"],
+    "dropoff": []
+  },
+  "lumber_camp": {
+    "display_name": "Lumber Camp",
+    "cost": { "wood": 100 },
+    "hp": 260,
+    "build_time": 10.0,
+    "size": { "x": 56, "y": 42 },
+    "population_cap": 0,
+    "trains": [],
+    "dropoff": ["wood"]
+  },
+  "mining_camp": {
+    "display_name": "Mining Camp",
+    "cost": { "wood": 100 },
+    "hp": 260,
+    "build_time": 10.0,
+    "size": { "x": 56, "y": 42 },
+    "population_cap": 0,
+    "trains": [],
+    "dropoff": ["stone", "gold"]
+  },
+  "mill": {
+    "display_name": "Mill",
+    "cost": { "wood": 100 },
+    "hp": 260,
+    "build_time": 10.0,
+    "size": { "x": 54, "y": 48 },
+    "population_cap": 0,
+    "trains": [],
+    "dropoff": ["food"]
+  },
+  "farm": {
+    "display_name": "Farm",
+    "cost": { "wood": 60 },
+    "hp": 150,
+    "build_time": 8.0,
+    "size": { "x": 64, "y": 48 },
+    "population_cap": 0,
+    "trains": [],
+    "dropoff": [],
+    "food_source": true,
+    "food_amount": 360
+  }
+}

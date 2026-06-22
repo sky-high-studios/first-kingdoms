@@ -1,0 +1,82 @@
+{
+  "game_id": "first-kingdoms",
+  "tasks": [
+    {
+      "id": "rts.foundation",
+      "title": "Create Godot RTS production scaffold",
+      "phase": "foundation",
+      "status": "done",
+      "artifacts": ["project.godot", "scenes/Main.tscn", "scripts/core/Main.gd", "data/*.json"]
+    },
+    {
+      "id": "rts.first_playable_loop",
+      "title": "Implement gather-build-train-attack first loop",
+      "phase": "first_playable",
+      "status": "done",
+      "artifacts": ["scripts/core/Main.gd", "tools/smoke_test.gd"]
+    },
+    {
+      "id": "rts.scene_extraction",
+      "title": "Extract units and buildings into authored scenes",
+      "phase": "productionization",
+      "status": "pending",
+      "artifacts": ["scenes/units/*.tscn", "scenes/buildings/*.tscn"]
+    },
+    {
+      "id": "rts.villager_production",
+      "title": "Add villager production and real training queues",
+      "phase": "systems",
+      "status": "done",
+      "artifacts": ["scripts/economy", "scripts/ui"]
+    },
+    {
+      "id": "rts.dropoff_and_farms",
+      "title": "Add drop-off buildings and player farms",
+      "phase": "systems",
+      "status": "done",
+      "artifacts": ["data/buildings.json", "scripts/core/Main.gd"]
+    },
+    {
+      "id": "rts.construction_time",
+      "title": "Add builder assignment, construction time, and repair",
+      "phase": "systems",
+      "status": "done",
+      "artifacts": ["data/buildings.json", "scripts/core/Main.gd", "tools/smoke_test.gd"]
+    },
+    {
+      "id": "rts.fog_minimap",
+      "title": "Add fog of war and minimap",
+      "phase": "systems",
+      "status": "pending",
+      "artifacts": ["scripts/camera", "scripts/ui"]
+    },
+    {
+      "id": "rts.age_up",
+      "title": "Add Camp to Village age advancement",
+      "phase": "progression",
+      "status": "pending",
+      "artifacts": ["data/ages.json", "scripts/economy"]
+    },
+    {
+      "id": "ai.steward_hints",
+      "title": "Add authored state-aware steward hints",
+      "phase": "ai_native_grounded",
+      "status": "done",
+      "artifacts": ["docs/AI_LILA_DESIGN.md", "docs/AI_FEATURE_CONTRACT_STEWARD.md", "scripts/core/Main.gd"]
+    },
+    {
+      "id": "ai.adaptive_rival",
+      "title": "Replace simple enemy loop with authored adaptive rival tactics",
+      "phase": "ai_native_grounded",
+      "status": "done",
+      "artifacts": ["docs/AI_LILA_DESIGN.md", "scripts/core/Main.gd"]
+    },
+    {
+      "id": "ai.match_recap",
+      "title": "Add deterministic post-match recap and player-style summary",
+      "phase": "ai_native_grounded",
+      "status": "done",
+      "artifacts": ["docs/AI_LILA_DESIGN.md", "scripts/core/Main.gd"]
+    }
+  ]
+}

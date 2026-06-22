@@ -1,0 +1,32 @@
+{
+  "villager": {
+    "display_name": "Villager",
+    "cost": { "food": 50 },
+    "population": 1,
+    "hp": 45,
+    "speed": 82,
+    "damage": 3,
+    "attack_range": 18,
+    "role": "worker"
+  },
+  "spearman": {
+    "display_name": "Spearman",
+    "cost": { "food": 45, "wood": 20 },
+    "population": 1,
+    "hp": 70,
+    "speed": 74,
+    "damage": 9,
+    "attack_range": 22,
+    "role": "infantry"
+  },
+  "scout": {
+    "display_name": "Scout",
+    "cost": { "food": 70 },
+    "population": 1,
+    "hp": 80,
+    "speed": 118,
+    "damage": 5,
+    "attack_range": 18,
+    "role": "scout"
+  }
+}

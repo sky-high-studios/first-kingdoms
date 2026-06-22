@@ -1,0 +1,27 @@
+{
+  "game_id": "first-kingdoms",
+  "status": "placeholder_art",
+  "current_assets": [
+    {
+      "id": "drawn_units",
+      "type": "runtime_shape",
+      "note": "Units are drawn as readable colored circles in the first slice."
+    },
+    {
+      "id": "drawn_buildings",
+      "type": "runtime_shape",
+      "note": "Buildings are drawn as readable rectangles with labels in the first slice."
+    }
+  ],
+  "needed_assets": [
+    "villager sprite/model",
+    "spearman sprite/model",
+    "scout sprite/model",
+    "town center",
+    "house",
+    "barracks",
+    "wood, food, stone, and gold resource nodes",
+    "terrain tiles",
+    "selection and command UI"
+  ]
+}

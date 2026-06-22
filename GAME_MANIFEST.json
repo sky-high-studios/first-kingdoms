@@ -1,0 +1,35 @@
+{
+  "game_id": "first-kingdoms",
+  "title": "Old Earth: First Kingdoms",
+  "target_engine": "Godot 4",
+  "production_stage": "first_playable_seed",
+  "genre": "grounded_real_time_strategy",
+  "reference_pattern": "Age of Empires-style settlement RTS",
+  "core_loop": "Gather real resources, build a settlement, train grounded units, defend, expand, and destroy the rival town center.",
+  "grounded_resources": ["wood", "food", "stone", "gold"],
+  "primary_theme_packs": ["megalithic-stone-shapers", "star-fort-frequency-cities"],
+  "theme_rule": "Theme packs modify grounded mechanics; they do not replace real-world resources or daily settlement verbs.",
+  "lila_alignment": {
+    "file": "LILA_ALIGNMENT.md",
+    "plane": ["Physical / Material", "Karmic / Social"],
+    "pillar": ["Physical / Material self-reliance", "Economic / Resource sovereignty"],
+    "laws": ["Return", "Arising", "Tides", "Mirrors", "Consent"],
+    "teaching_dial": "Wordless in first skirmish, Named in recap/steward language"
+  },
+  "ai_features": [
+    {
+      "id": "first_kingdoms.steward",
+      "pattern": "state_aware_guide",
+      "enabled": false,
+      "contract": "docs/AI_FEATURE_CONTRACT_STEWARD.md",
+      "fallback": "authored hints only"
+    }
+  ],
+  "first_slice": {
+    "map": "single skirmish field",
+    "player_faction": "First Builders",
+    "enemy": "basic rival AI",
+    "win_condition": "destroy enemy town center",
+    "loss_condition": "player town center destroyed"
+  }
+}

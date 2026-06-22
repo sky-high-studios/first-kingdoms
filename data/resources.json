@@ -1,0 +1,9 @@
+{
+  "resources": ["wood", "food", "stone", "gold"],
+  "starting": {
+    "wood": 220,
+    "food": 180,
+    "stone": 120,
+    "gold": 80
+  }
+}

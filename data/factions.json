@@ -1,0 +1,12 @@
+{
+  "first_builders": {
+    "display_name": "First Builders",
+    "theme_packs": ["megalithic-stone-shapers", "star-fort-frequency-cities"],
+    "grounded_identity": "Stone-working settlement builders with durable civic centers, stronger repair, and efficient fortifications.",
+    "bonuses": {
+      "building_hp_multiplier": 1.12,
+      "repair_rate_multiplier": 1.2,
+      "stone_gather_multiplier": 1.08
+    }
+  }
+}
