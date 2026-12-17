@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "review_state": "unreviewed",
+  "required_scenarios": [
+    "first_input",
+    "core_action",
+    "pressure",
+    "reward",
+    "retry"
+  ],
+  "production_engine": "godot",
+  "production_root": ".",
+  "player_promise": "Turn a small settlement into a defended kingdom through visible labor, building and smart tactical decisions.",
+  "visual_target": "Warm illustrated tabletop settlement with distinct roofs, workers, grain, trees and stone; clear team markings, footprints and work animations.",
+  "first_loop": "Select a villager, gather food, see the delivery, construct one building, train a soldier, stop one raid.",
+  "verify_command": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1",
+  "capture_command": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/capture_screenshot.ps1; additionally capture gather, foundation completion and first raid.",
+  "next_task": {
+    "id": "quality.rts-readability",
+    "outcome": "Make the town center, villager and gather target readable without abbreviations while preserving the RTS simulation.",
+    "read_files": [
+      "PIN.md",
+      "scripts/core/Main.gd",
+      "scenes/Main.tscn",
+      "tools/verify.ps1"
+    ],
+    "edit_files": [
+      "scripts/core/Main.gd"
+    ],
+    "acceptance": [
+      "Town center reads as a building with roof and entrance; villager as a person; trees, food and minerals have distinct silhouettes at default zoom.",
+      "Idle, selected, moving and gathering states each have visible feedback; selected workers show their resource destination.",
+      "Record one villager gathering and delivering, building a house and responding to an attack.",
+      "Preserve existing selection, fog, training, economy and win/loss checks."
+    ],
+    "do_not_change": [
+      "Resource quantities, fog rules, AI tactics, faction count, map size or production engine.",
+      "Do not split the entire 70 KB script as part of this visual task; isolate drawing helpers only where needed."
+    ]
+  }
+}
